@@ -306,9 +306,6 @@ body.fs #wc{display:none!important}
 .wb.close:hover{background:light-dark(hsl(0 75% 90%),hsl(0 40% 28%));color:light-dark(hsl(0 65% 28%),hsl(0 85% 88%))}
 .wb.close:active{background:light-dark(hsl(0 70% 82%),hsl(0 45% 36%))}
 .wb svg{display:block;pointer-events:none}
-body.frameless:not(.fs).tp-top #tabs{padding-right:calc(176px/var(--ui,1))}
-body.frameless:not(.fs).tp-bottom #bar,body.frameless:not(.fs).tp-left #bar{padding-right:calc(176px/var(--ui,1))}
-body.frameless:not(.fs).tp-right #tabs{padding-top:calc(58px/var(--ui,1))}
 body.frameless:not(.fs).tp-top #tabs,body.frameless:not(.fs):not(.tp-top) #bar{-webkit-app-region:drag}
 body.frameless #tabs *,body.frameless #bar *{-webkit-app-region:no-drag}
 body.frameless:has(#scrim.on,#pscrim.on,#permpop.on) #tabs,body.frameless:has(#scrim.on,#pscrim.on,#permpop.on) #bar{-webkit-app-region:no-drag}
@@ -460,11 +457,47 @@ webview{z-index:0}
 #dl.ok,#dl.ok:hover{background:var(--p);color:var(--onp)}
 #dl.ok i{animation:okpop .32s cubic-bezier(.2,1.4,.4,1)}
 @keyframes okpop{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
+/* ===== v11: строка кнопок окна, прокрутка вкладок, меню и полосы прокрутки ===== */
+/* 2) кнопки окна — отдельная верхняя строка, всё остальное ниже и их не затрагивает */
+body{--tb:38px;--pt:calc(98px*var(--ui,1) + var(--tb));grid-template-columns:minmax(0,1fr);grid-template-rows:var(--tb) auto auto minmax(0,1fr);grid-template-areas:"wc" "tabs" "bar" "views"}
+body.tp-bottom{grid-template-rows:var(--tb) auto minmax(0,1fr) auto;grid-template-areas:"wc" "bar" "views" "tabs"}
+body.tp-left{grid-template-columns:auto minmax(0,1fr);grid-template-rows:var(--tb) auto minmax(0,1fr);grid-template-areas:"wc wc" "tabs bar" "tabs views"}
+body.tp-right{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:var(--tb) auto minmax(0,1fr);grid-template-areas:"wc wc" "bar tabs" "views tabs"}
+body.tp-bottom,body.tp-left,body.tp-right{--pt:calc(66px*var(--ui,1) + var(--tb))}
+body.fs{--tb:0px}
+#wc{position:relative;top:auto;right:auto;grid-area:wc;height:var(--tb);padding:0 10px 0 16px;gap:3px;z-index:60;-webkit-app-region:drag}
+#wc .wbrand{display:flex;align-items:center;gap:10px;flex:1;min-width:0;color:var(--on2);font-size:13px;-webkit-app-region:drag}
+#wc .wbrand *{-webkit-app-region:drag}
+#wc .wbrand b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wc .wb{height:28px;-webkit-app-region:no-drag}
+#wc .wb *{-webkit-app-region:no-drag}
+#wmin{border-radius:calc(14px*var(--k)) calc(6px*var(--k)) calc(6px*var(--k)) calc(14px*var(--k))}
+#wmax{border-radius:calc(6px*var(--k))}
+#wclose{border-radius:calc(6px*var(--k)) calc(14px*var(--k)) calc(14px*var(--k)) calc(6px*var(--k))}
+.side{top:var(--tb)}
+#scrim,#pscrim{top:var(--tb)}
+#permwrap{top:var(--tb)}
+#mscrim,#cscrim{top:var(--tb)}
+/* 3) вкладки: «таблетка» не сжимается меньше, закрытие остаётся внутри, лишние прокручиваются стрелками */
+#tabs{position:relative}
+#tscroll{flex:0 1 auto;min-width:0;overflow:hidden}
+#tablist{width:100%;flex:none}
+.tab{min-width:132px}
+.tab button{flex:none}
+.tnav{flex:none;width:0;height:36px;margin:0 -3px;padding:0;overflow:hidden;opacity:0;pointer-events:none;background:var(--sh);border-radius:calc(18px*var(--k));transition:width .22s cubic-bezier(.2,.8,.2,1),margin .22s,opacity .2s}
+.tnav.on{width:34px;margin:0;opacity:1;pointer-events:auto}
+body.tp-left .tnav,body.tp-right .tnav{display:none}
+body.tp-left #tscroll,body.tp-right #tscroll{flex:1 1 auto;min-height:0;overflow:hidden auto}
+body.tp-left #tabs,body.tp-right #tabs{overflow:hidden}
+body.tp-left .tab,body.tp-right .tab{min-width:0}
+/* 4) внутренние блоки меню прокручиваются своей плавной полосой */
+#mmenu,#cmenu{flex-direction:column;overflow:hidden}
+#mmsc,#cmsc{flex:1;min-height:0;overflow-y:auto}
 @media(prefers-reduced-motion:reduce){#ntp::before,#ntp::after{animation:none}}
 @media(prefers-reduced-motion:reduce){#load.on{animation:none;width:100%}#dl.busy{animation:none}.side{transition:none}}
 </style></head>
 <body>
-<div id="tabs"><div id="tablist"></div><span id="tclock"></span><span id="incbadge"><i data-i="incognito" data-s="18"></i>Инкогнито</span></div>
+<div id="tabs"><button class="ib tnav" id="tprev" title="Показать вкладки слева"><i data-i="chevl" data-s="20"></i></button><div id="tscroll"><div id="tablist"></div></div><button class="ib tnav" id="tnext" title="Показать вкладки справа"><i data-i="chevr" data-s="20"></i></button><span id="tclock"></span><span id="incbadge"><i data-i="incognito" data-s="18"></i>Инкогнито</span></div>
 <div id="bar">
   <button class="ib" id="back" title="Назад"><i data-i="back"></i></button>
   <button class="ib" id="fwd" title="Вперёд"><i data-i="forward"></i></button>
@@ -508,8 +541,9 @@ webview{z-index:0}
   </main>
 </aside>
 <div id="toast"></div>
-<div id="tip"></div><div id="cscrim"></div><div id="cmenu" role="menu"></div><div id="mscrim"></div><div id="mmenu" role="listbox"></div>
+<div id="tip"></div><div id="cscrim"></div><div id="cmenu" role="menu"><div id="cmsc"></div></div><div id="mscrim"></div><div id="mmenu" role="listbox"><div id="mmsc"></div></div>
 <div id="wc" role="group" aria-label="Управление окном">
+  <span class="wbrand"><i data-i="logo" data-s="18"></i><b id="wtitle">Vibe Browser</b></span>
   <button class="wb" id="wmin" title="Свернуть" aria-label="Свернуть"><i data-i="winmin" data-s="18"></i></button>
   <button class="wb" id="wmax" title="Развернуть" aria-label="Развернуть"><i data-i="winmax" data-s="18"></i></button>
   <button class="wb close" id="wclose" title="Закрыть" aria-label="Закрыть"><i data-i="close" data-s="18"></i></button>
@@ -523,6 +557,8 @@ const PART = 'inc-' + Date.now(); // без префикса persist: — сес
 if (INC) document.body.classList.add('inc');
 
 const IC = {
+  chevl: 'M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z',
+  chevr: 'M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z',
   cpy: 'M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z',
   cut: 'M9.64 7.64c.23-.5.36-1.05.36-1.64 0-2.21-1.79-4-4-4S2 3.79 2 6s1.79 4 4 4c.59 0 1.14-.13 1.64-.36L10 12l-2.36 2.36C7.14 14.13 6.59 14 6 14c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4c0-.59-.13-1.14-.36-1.64L12 14l7 7h3v-1L9.64 7.64zM6 8c-1.1 0-2-.89-2-2s.9-2 2-2 2 .89 2 2-.9 2-2 2zm0 12c-1.1 0-2-.89-2-2s.9-2 2-2 2 .89 2 2-.9 2-2 2zm6-7.5c-.28 0-.5-.22-.5-.5s.22-.5.5-.5.5.22.5.5-.22.5-.5.5zM19 3l-6 6 2 2 7-7V3z',
   pst: 'M19 2h-4.18C14.4.84 13.3 0 12 0c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm7 18H5V4h2v3h10V4h2v16z',
@@ -588,7 +624,7 @@ const DEF = {
   blockAds: true, dnt: false, thirdCookies: false, httpsOnly: false, blockPopups: true, pMedia: 'ask', pGeo: 'ask', pNotif: 'ask', clearOnExit: false,
   askDl: false, dlDir: '', dlPopup: true, dlNotify: true, dlOpen: false,
   histOn: true, histDays: '0', clearHistExit: false,
-  onTop: false, startMax: false, noHw: false, card: true, customColors: [], lowEnd: false, sleepMin: 10, pageScroll: true,
+  onTop: false, startMax: false, noHw: false, card: true, customColors: [], lowEnd: false, sleepMin: 10, pageScroll: true, wheelZoom: true, zoomStep: 5,
   tabPos: 'top', ntpFont: 'inherit', bgBlur: 0, bgDim: 25, tFmt: '24', tSec: false, dFmt: 'long', tzone: 'system', dLoc: 'ru', tChip: false, clockSize: 'l'
 };
 let S = Object.assign({}, DEF, JSON.parse(localStorage.settings || '{}'));
@@ -745,9 +781,11 @@ let closed = [];
 const SBCSS = '::-webkit-scrollbar{width:14px;height:14px}::-webkit-scrollbar-thumb{background:rgba(128,128,128,.45);border-radius:8px;border:4px solid transparent;background-clip:content-box;min-height:40px}::-webkit-scrollbar-thumb:hover{background:rgba(200,200,200,.9);background-clip:content-box;border-width:2px}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}::-webkit-scrollbar-button{display:none}';
 function applyTab(t) {
   const wv = t.wv;
-  safe(() => wv.setZoomFactor(S.zoom / 100));
+  safe(() => wv.setZoomFactor(zoomFor(t)));
   if (UA[S.ua]) safe(() => wv.setUserAgent(UA[S.ua]));
   if (!t.dom) return;
+  if (S.wheelZoom) execIn(wv, ZOOMJS);
+  if (S.pageScroll) execIn(wv, pageSbJs(accentColor())); else execIn(wv, 'window.__vsbOff && window.__vsbOff()');
   if (S.darkPages && !t.dk) safe(() => wv.insertCSS(DARK).then(k => t.dk = k));
   else if (!S.darkPages && t.dk) { const k = t.dk; t.dk = null; safe(() => wv.removeCSS(k)); }
   if (S.pageScroll && !t.sk) { t.sk = 1; safe(() => wv.insertCSS(SBCSS).then(k => t.sk = k)); }
@@ -776,6 +814,7 @@ function mountWv(t) {
     if (t === active) sync();
   });
   wv.addEventListener('dom-ready', () => { t.dom = true; t.dk = null; t.sk = null; applyTab(t); });
+  wv.addEventListener('console-message', e => { const m = e.message; if (m && m.startsWith('__vz__') && S.wheelZoom) zoomWheel(t, parseFloat(m.slice(6)) || 0); });
   if (t.url) wv.src = t.url;
 }
 // lazy: вкладка создаётся «спящей» (без процесса страницы) и просыпается при открытии
@@ -809,7 +848,7 @@ function sleepTabs() {
 setInterval(sleepTabs, 60000);
 function select(t) {
   if (t.lazy) mountWv(t);
-  active = t; t.last = Date.now();
+  active = t; t.last = Date.now(); needShow = true;
   tabs.forEach(x => x.wv.classList.toggle('on', x === t && !!x.url));
   $('#ntp').classList.toggle('on', !t.url);
   drawTabs(); sync(); if (!t.url) drawLinks(); tick(); if (S.lowEnd) trimTabs();
@@ -822,7 +861,7 @@ function closeTab(t) {
   if (!tabs.length) { if (S.closeLast) window.close(); else newTab(); }
   else if (t === active) select(tabs[Math.max(0, i - 1)]); else drawTabs();
 }
-let plusBtn = null, tabsReady = false;
+let plusBtn = null, tabsReady = false, needShow = false;
 setTimeout(() => { tabsReady = true; }, 500);   // вкладки, созданные при запуске, не анимируются
 function tabEl(t) {
   if (t.el) return t.el;
@@ -854,7 +893,7 @@ function killTabEl(t) {
   if (cl.contains('noanim') || cl.contains('lowend')) return el.remove();
   el.style.setProperty('--w', el.offsetWidth + 'px'); el.style.setProperty('--h', el.offsetHeight + 'px');   // анимация идёт от текущего размера
   el.classList.remove('entering'); el.classList.add('closing');
-  setTimeout(() => el.remove(), 230);
+  setTimeout(() => { el.remove(); updNav(); }, 230);
 }
 function drawTabsNow() {
   const box = $('#tablist');
@@ -865,7 +904,10 @@ function drawTabsNow() {
   const live = n => { while (n && n.classList && n.classList.contains('closing')) n = n.nextSibling; return n; };
   let ref = live(box.firstChild);
   tabs.forEach(t => { updTab(t); const el = t.el; if (el === ref) ref = live(ref.nextSibling); else box.insertBefore(el, ref); });
-  if (box.lastChild !== plusBtn) box.append(plusBtn);
+  const tabsEl = $('#tabs');   // кнопка «＋» стоит сразу за списком вкладок и всегда остаётся на виду
+  if (plusBtn.parentNode !== tabsEl) tabsEl.insertBefore(plusBtn, $('#tnext').nextSibling);
+  updNav();
+  if (needShow) { needShow = false; requestAnimationFrame(() => ensureVisible(active)); setTimeout(() => { ensureVisible(active); updNav(); }, 320); }
   saveSession();
 }
 
@@ -883,6 +925,7 @@ function sync() {
   $('#back').disabled = !safe(() => active.wv.canGoBack());
   $('#fwd').disabled = !safe(() => active.wv.canGoForward());
   document.title = (active.title || 'Vibe Browser') + (INC ? ' — Инкогнито' : ' — Vibe Browser');
+  $('#wtitle').textContent = (active.title && active.url ? active.title : 'Vibe Browser') + (INC ? ' · Инкогнито' : '');
 }
 function drawLinks() {
   const b = $('#links'); b.innerHTML = ''; b.style.display = S.showMarks && !INC ? '' : 'none';
@@ -928,7 +971,11 @@ $('#back').onclick = () => safe(() => active.wv.goBack());
 $('#fwd').onclick = () => safe(() => active.wv.goForward());
 $('#reload').onclick = () => safe(() => active.loading ? active.wv.stop() : active.wv.reload());
 const combo = e => (e.ctrlKey ? 'c' : '') + (e.shiftKey ? 's' : '') + (e.altKey ? 'a' : '') + ':' + e.key.toLowerCase();
-function zoomBy(d) { S.zoom = d === 0 ? 100 : Math.max(50, Math.min(200, S.zoom + d)); apply(); }
+function zoomBy(d) {
+  const t = active; if (!t || !hostKey(t.url)) return;
+  if (d === 0) { delete siteZoom[hostKey(t.url)]; saveSiteZoom(); safe(() => t.wv.setZoomFactor(S.zoom / 100)); toast('Масштаб: ' + S.zoom + '%'); }
+  else setZoom(t, zoomFor(t) * 100 + d);
+}
 function key(c) {
   const nth = d => select(tabs[(tabs.indexOf(active) + d + tabs.length) % tabs.length]);
   const m = {
@@ -1040,16 +1087,16 @@ function closeMenu() {
 }
 function openMenu(sel, b) {
   closeMenu();
-  const m = $('#mmenu'); m.innerHTML = '';
+  const m = $('#mmenu'), box = $('#mmsc'); box.innerHTML = '';
   [...sel.options].forEach((o, i) => {
     const it = document.createElement('button'); it.type = 'button'; it.className = 'mi' + (i === sel.selectedIndex ? ' sel' : '');
     const t = document.createElement('span'); t.textContent = o.textContent; it.append(t);
     if (i === sel.selectedIndex) it.insertAdjacentHTML('beforeend', ico('check', 18));
     it.onclick = () => { closeMenu(); if (sel.selectedIndex !== i) { sel.value = o.value; sel.dispatchEvent(new Event('change')); } };
-    m.append(it);
+    box.append(it);
   });
   const r = b.getBoundingClientRect();
-  m.style.display = 'block'; $('#mscrim').style.display = 'block'; document.body.classList.add('menuopen');
+  m.style.display = 'flex'; $('#mscrim').style.display = 'block'; document.body.classList.add('menuopen');
   m.style.maxHeight = '340px'; m.style.minWidth = Math.max(r.width, 200) + 'px';
   const below = innerHeight - r.bottom - 12, above = r.top - 12, up = m.offsetHeight > below && above > below;
   m.style.maxHeight = Math.min(340, up ? above : below) + 'px';
@@ -1061,7 +1108,7 @@ function openMenu(sel, b) {
 $('#mscrim').onclick = closeMenu;
 addEventListener('keydown', e => {
   if (!menuState) return;
-  const its = [...$('#mmenu').children];
+  const its = [...$('#mmsc').children];
   if (e.key === 'Escape') closeMenu();
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     menuState.hl = (menuState.hl + (e.key === 'ArrowDown' ? 1 : -1) + its.length) % its.length;
@@ -1129,7 +1176,7 @@ $('#omni').addEventListener('input', e => {
 let ctxState = null, ctxTm;
 const hostName = u => safe(() => new URL(u).host) || u || '';
 function closeCtx(now) {
-  const m = $('#cmenu'); if (!ctxState && m.style.display !== 'block') return;
+  const m = $('#cmenu'); if (!ctxState && m.style.display !== 'flex') return;
   ctxState = null; document.body.classList.remove('ctxopen'); $('#cscrim').style.display = 'none'; clearTimeout(ctxTm);
   const cl = document.body.classList;
   if (now || cl.contains('noanim') || cl.contains('lowend')) { m.style.display = 'none'; m.classList.remove('on', 'out'); return; }
@@ -1138,16 +1185,16 @@ function closeCtx(now) {
 }
 function showCtx(x, y, items) {
   closeMenu(); hideTip();
-  const m = $('#cmenu'); clearTimeout(ctxTm); m.classList.remove('on', 'out'); m.innerHTML = '';
+  const m = $('#cmenu'), box = $('#cmsc'); clearTimeout(ctxTm); m.classList.remove('on', 'out'); box.innerHTML = '';
   while (items.length && items[items.length - 1] === '-') items.pop();
   let n = 0;
   items.forEach(it => {
-    if (it === '-') { const d = document.createElement('div'); d.className = 'csep'; m.append(d); return; }
+    if (it === '-') { const d = document.createElement('div'); d.className = 'csep'; box.append(d); return; }
     if (it.head) {
       const h = document.createElement('div'); h.className = 'chead';
       if (it.head.img) { const im = document.createElement('img'); im.src = it.head.img; im.onerror = () => im.remove(); h.append(im); }
       const tx = document.createElement('div'); tx.innerHTML = '<b></b><small></small>';
-      tx.firstChild.textContent = it.head.t; tx.lastChild.textContent = it.head.s || ''; h.append(tx); m.append(h); return;
+      tx.firstChild.textContent = it.head.t; tx.lastChild.textContent = it.head.s || ''; h.append(tx); box.append(h); return;
     }
     const b = document.createElement('button'); b.type = 'button'; b.className = 'ci' + (it.danger ? ' danger' : ''); b.disabled = !!it.dis;
     b.style.setProperty('--i', Math.min(n++, 12));
@@ -1155,9 +1202,9 @@ function showCtx(x, y, items) {
     const t = document.createElement('span'); t.className = 't'; t.textContent = it.l; b.append(ic, t);
     if (it.k) { const k = document.createElement('kbd'); k.textContent = it.k; b.append(k); }
     b.onclick = () => { closeCtx(); setTimeout(it.a, 0); };
-    m.append(b);
+    box.append(b);
   });
-  m.style.display = 'block'; m.style.maxHeight = (innerHeight - 16) + 'px';
+  m.style.display = 'flex'; m.style.maxHeight = (innerHeight - 16) + 'px';
   $('#cscrim').style.display = 'block'; document.body.classList.add('ctxopen');
   const w = m.offsetWidth, h = m.offsetHeight;
   // раскрываем меню в ту сторону от курсора, где хватает места
@@ -1360,7 +1407,7 @@ addEventListener('mouseup', () => { if (sbDrag) { sbDrag = null; sbRaf = request
 document.addEventListener('mouseleave', () => { if (sbHot && !sbDrag) { sbTo(sbHot, 0); sbHot = null; } });
 
 /* ---------- полосы прокрутки Material You: плавно светлеют и расширяются при наведении ---------- */
-function sbAttach(el, par) {
+function sbAttach(el, par, off = 0) {
   if (!el || !par || el._sb) return; el._sb = 1;
   el.classList.add('nsb');
   const bar = document.createElement('div'); bar.className = 'sbar';
@@ -1370,9 +1417,9 @@ function sbAttach(el, par) {
     raf = 0;
     const ch = el.clientHeight, sh = el.scrollHeight;
     if (!ch || sh <= ch + 1) { bar.style.display = 'none'; return; }
-    const pr = par.getBoundingClientRect(), r = el.getBoundingClientRect(), hh = Math.max(48, Math.round(ch * ch / sh));
+    const pr = par.getBoundingClientRect(), r = el.getBoundingClientRect(), hh = Math.max(48, Math.round(ch * ch / sh)), z = parseFloat(getComputedStyle(par).zoom) || 1;
     bar.style.display = 'block';
-    bar.style.left = (r.right - pr.left - 20) + 'px'; bar.style.top = (r.top - pr.top) + 'px'; bar.style.height = ch + 'px';
+    bar.style.left = ((r.right - pr.left) / z - 20 + off) + 'px'; bar.style.top = ((r.top - pr.top) / z) + 'px'; bar.style.height = ch + 'px';
     th.style.height = hh + 'px'; th.style.transform = 'translateY(' + ((ch - hh) * el.scrollTop / (sh - ch)) + 'px)';
   };
   const sched = () => { if (!raf) raf = requestAnimationFrame(upd); };
@@ -1394,6 +1441,82 @@ function sbAttach(el, par) {
     el.scrollBy({ top: (e.clientY < th.getBoundingClientRect().top ? -1 : 1) * el.clientHeight * 0.9, behavior: 'smooth' });
   });
 }
+
+/* ---------- прокрутка вкладок, масштаб колесом, плавная полоса прокрутки на сайтах ---------- */
+const horizTabs = () => !document.body.classList.contains('tp-left') && !document.body.classList.contains('tp-right');
+function updNav() {
+  const ts = $('#tscroll'), h = horizTabs(), max = ts.scrollWidth - ts.clientWidth;
+  $('#tprev').classList.toggle('on', h && ts.scrollLeft > 1);
+  $('#tnext').classList.toggle('on', h && ts.scrollLeft < max - 1);
+}
+function ensureVisible(t) {
+  const el = t && t.el, ts = $('#tscroll'); if (!el || !ts) return;
+  if (!horizTabs()) { el.scrollIntoView({ block: 'nearest' }); return; }
+  const r = el.getBoundingClientRect(), sr = ts.getBoundingClientRect(), z = (S.ui || 100) / 100;
+  if (r.left < sr.left) ts.scrollBy({ left: (r.left - sr.left) / z - 8, behavior: 'smooth' });
+  else if (r.right > sr.right) ts.scrollBy({ left: (r.right - sr.right) / z + 8, behavior: 'smooth' });
+}
+$('#tprev').onclick = () => $('#tscroll').scrollBy({ left: -Math.max(200, $('#tscroll').clientWidth * 0.6), behavior: 'smooth' });
+$('#tnext').onclick = () => $('#tscroll').scrollBy({ left: Math.max(200, $('#tscroll').clientWidth * 0.6), behavior: 'smooth' });
+$('#tscroll').addEventListener('scroll', updNav, { passive: true });
+$('#tscroll').addEventListener('wheel', e => { if (horizTabs() && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) { $('#tscroll').scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+new ResizeObserver(updNav).observe($('#tscroll')); new ResizeObserver(updNav).observe($('#tablist'));
+
+// масштаб для каждого сайта отдельно, Ctrl + колесо меняет его плавно и точно
+let siteZoom = JSON.parse(localStorage.siteZoom || '{}'), szt;
+const saveSiteZoom = () => { if (INC) return; clearTimeout(szt); szt = setTimeout(() => { localStorage.siteZoom = JSON.stringify(siteZoom); }, 400); };
+const hostKey = u => /^https?:/.test(u || '') ? safe(() => new URL(u).host) || '' : '';
+const zoomFor = t => ((hostKey(t.url) && siteZoom[hostKey(t.url)]) || S.zoom) / 100;
+function setZoom(t, pct) {
+  const h = hostKey(t.url); if (!h) return;
+  pct = Math.max(25, Math.min(500, Math.round(pct)));
+  if (pct === S.zoom) delete siteZoom[h]; else siteZoom[h] = pct;
+  saveSiteZoom(); safe(() => t.wv.setZoomFactor(pct / 100)); toast('Масштаб: ' + pct + '%');
+}
+function zoomWheel(t, dy) {
+  if (!dy || t !== active) return;
+  const k = Math.log(1 + (S.zoomStep || 5) / 100) / 100;   // один щелчок колеса (100) меняет масштаб на выбранный процент
+  setZoom(t, zoomFor(t) * 100 * Math.exp(-dy * k));
+}
+const execIn = (wv, code) => safe(() => wv.executeJavaScript(code).catch(() => {}));
+const accentColor = () => getComputedStyle(document.documentElement).getPropertyValue('--p').trim() || '#9a82db';
+const ZOOMJS = `(() => { if (window.__vz) return; window.__vz = 1;
+  addEventListener('wheel', e => { if (!e.ctrlKey || e.defaultPrevented) return; e.preventDefault();
+    console.debug('__vz__' + (e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY)); }, { passive: false });
+})()`;
+const pageSbJs = acc => `(() => {
+  if (window.__vsb) return; window.__vsb = 1;
+  const de = document.documentElement; if (!de) { window.__vsb = 0; return; }
+  const st = document.createElement('style'); st.textContent = 'html::-webkit-scrollbar{display:none!important}html{scrollbar-width:none!important}';
+  (document.head || de).appendChild(st);
+  const bar = document.createElement('div'), th = document.createElement('div');
+  bar.style.cssText = 'position:fixed;top:0;right:0;width:14px;height:100%;z-index:2147483647;display:none;touch-action:none;margin:0;padding:0;border:0';
+  th.style.cssText = 'position:absolute;top:0;right:4px;width:5px;border-radius:6px;background:rgba(128,128,128,.5);will-change:transform;transition:width .25s cubic-bezier(.2,.8,.2,1),right .25s cubic-bezier(.2,.8,.2,1),background-color .25s';
+  bar.appendChild(th); de.appendChild(bar);
+  const se = () => document.scrollingElement || de;
+  let raf = 0, hov = false, drag = false;
+  const paint = () => { const w = hov || drag; th.style.width = w ? '10px' : '5px'; th.style.right = w ? '2px' : '4px'; th.style.background = w ? '${acc}' : 'rgba(128,128,128,.5)'; };
+  const upd = () => {
+    raf = 0; const s = se(), ch = innerHeight, sh = s.scrollHeight;
+    if (document.fullscreenElement || sh <= ch + 1 || getComputedStyle(de).overflowY === 'hidden') { bar.style.display = 'none'; return; }
+    bar.style.display = 'block'; const hh = Math.max(40, Math.round(ch * ch / sh));
+    th.style.height = hh + 'px'; th.style.transform = 'translateY(' + ((ch - hh) * s.scrollTop / (sh - ch)) + 'px)';
+  };
+  const sch = () => { if (!raf) raf = requestAnimationFrame(upd); };
+  addEventListener('scroll', sch, { passive: true, capture: true }); addEventListener('resize', sch); document.addEventListener('fullscreenchange', sch);
+  new ResizeObserver(sch).observe(de); if (document.body) new ResizeObserver(sch).observe(document.body);
+  bar.addEventListener('mouseenter', () => { hov = true; paint(); }); bar.addEventListener('mouseleave', () => { hov = false; paint(); });
+  th.addEventListener('pointerdown', e => {
+    e.preventDefault(); th.setPointerCapture(e.pointerId); drag = true; paint();
+    const s = se(), y0 = e.clientY, s0 = s.scrollTop, k = (s.scrollHeight - innerHeight) / ((innerHeight - th.offsetHeight) || 1);
+    const mv = ev => { s.scrollTop = s0 + (ev.clientY - y0) * k; };
+    const up = () => { drag = false; paint(); th.removeEventListener('pointermove', mv); th.removeEventListener('pointerup', up); };
+    th.addEventListener('pointermove', mv); th.addEventListener('pointerup', up);
+  });
+  bar.addEventListener('pointerdown', e => { if (e.target === bar) se().scrollBy({ top: (e.clientY < th.getBoundingClientRect().top ? -1 : 1) * innerHeight * 0.9, behavior: 'smooth' }); });
+  window.__vsbOff = () => { bar.remove(); st.remove(); window.__vsb = 0; };
+  sch();
+})()`;
 
 /* ---------- настройки ---------- */
 const CATS = ['Внешний вид', 'Новая вкладка', 'Поиск', 'Запуск', 'Вкладки', 'Страницы', 'Приватность', 'Загрузки', 'История', 'Окно', 'Клавиши', 'Данные', 'О браузере', 'Расширения', 'Дата и время', 'Скорость'];
@@ -1482,6 +1605,8 @@ const R = [
   { c: 5, t: 'tgl', k: 'images', l: 'Загружать изображения' },
   { c: 5, t: 'tgl', k: 'js', l: 'JavaScript', d: 'Для новых вкладок. Без него многие сайты не работают' },
   { c: 5, t: 'tgl', k: 'noAutoplay', l: 'Запретить автовоспроизведение', d: 'Для новых вкладок' },
+  { c: 5, t: 'tgl', k: 'wheelZoom', l: 'Масштаб колесом мыши', d: 'Ctrl + колесо над страницей (и щипок на тачпаде). Масштаб запоминается для каждого сайта' },
+  { c: 5, t: 'rng', k: 'zoomStep', l: 'Точность масштаба', d: 'Изменение масштаба на один щелчок колеса: чем меньше, тем точнее', min: 1, max: 15, u: '%' },
   { c: 5, t: 'tgl', k: 'pageScroll', l: 'Полосы прокрутки в стиле Material', d: 'Применяется и к страницам сайтов' },
 
   { c: 15, t: 'note', l: 'Что ускоряет браузер', d: 'Окно показывается сразу, вкладки с прошлого раза загружаются только при открытии, неактивные вкладки засыпают, соединение с сайтом устанавливается заранее, ненужные обработчики запросов отключены.' },
@@ -1781,7 +1906,8 @@ if (+S.histDays && !INC) { const lim = Date.now() - S.histDays * 864e5; hist = h
 if (cfonts.some(f => f.n === S.font || f.n === S.ntpFont)) regFonts(); else (window.requestIdleCallback || setTimeout)(regFonts);
 if (!INC) ipcRenderer.send('perm-init', sitePerms);
 document.querySelectorAll('[data-i]').forEach(e => e.innerHTML = ico(e.dataset.i, +e.dataset.s || 22));
-sbAttach($('#smain'), $('#set')); sbAttach($('#scats'), $('#set')); sbAttach($('#hlist'), $('#hist')); sbAttach($('#dllist'), $('#dlpop'));
+sbAttach($('#smain'), $('#set'), 4); sbAttach($('#scats'), $('#set'), 18); sbAttach($('#hlist'), $('#hist'), 4); sbAttach($('#dllist'), $('#dlpop'));
+sbAttach($('#mmsc'), $('#mmenu'), 4); sbAttach($('#cmsc'), $('#cmenu'), 4); sbAttach($('#tscroll'), $('#tabs'));
 theme(); applyView(); drawDl(); sendCfg();
 setTimeout(() => { if (INC) return; const t = S.engine === 'custom' ? S.custom : ENG[S.engine][1]; const o = safe(() => new URL(t).origin); if (o) ipcRenderer.send('preconnect', o); }, 1200);
 (function start() {

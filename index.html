@@ -537,6 +537,16 @@ body.tp-left #tablist,body.tp-right #tablist{width:100%}
 .kacc .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #cfm{position:absolute;top:var(--tb);left:0;right:0;bottom:0;z-index:55;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.42)}
 #cfm.on{display:flex}
+/* ===== v13: ширина вкладки задана жёстко, поэтому «＋» всегда вплотную; страница ошибки ===== */
+.tab{flex:0 0 auto;width:var(--tw,220px)}
+body.tp-left .tab,body.tp-right .tab{flex:none;width:100%}
+#errpg{position:absolute;inset:0;z-index:3;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:var(--s)}
+#errpg.on{display:flex}
+#errpg h2{margin:8px 0 0;font-weight:400;font-size:28px}
+#errpg p{margin:0;color:var(--on2);max-width:460px;line-height:1.45}
+#errpg small{color:var(--on2);opacity:.8;max-width:80%;overflow-wrap:anywhere}
+#errpg .btn{margin-top:14px}
+#errpg .blob{width:72px;height:72px}
 @media(prefers-reduced-motion:reduce){#ntp::before,#ntp::after{animation:none}}
 @media(prefers-reduced-motion:reduce){#load.on{animation:none;width:100%}#dl.busy{animation:none}.side{transition:none}}
 </style></head>
@@ -552,7 +562,8 @@ body.tp-left #tablist,body.tp-right #tablist{width:100%}
   <div id="load"></div>
 </div>
 <div id="views">
-  <div id="ntp"><div id="ntpbg"></div><i id="logo" data-i="logo" data-s="76" role="button" tabindex="0" title="О браузере"></i><div id="ntpclock"></div><h1 id="ntph">Vibe Browser</h1><p id="incnote">Режим инкогнито: история, куки и данные сайтов не сохраняются после закрытия этого окна.</p><textarea id="ntpq" rows="1" spellcheck="false"></textarea><div id="links"></div></div>
+  <div id="errpg"><span class="blob b0" id="errico"></span><h2 id="errt"></h2><p id="errd"></p><small id="erru"></small><button class="btn big" id="errretry">Повторить</button></div>
+<div id="ntp"><div id="ntpbg"></div><i id="logo" data-i="logo" data-s="76" role="button" tabindex="0" title="О браузере"></i><div id="ntpclock"></div><h1 id="ntph">Vibe Browser</h1><p id="incnote">Режим инкогнито: история, куки и данные сайтов не сохраняются после закрытия этого окна.</p><textarea id="ntpq" rows="1" spellcheck="false"></textarea><div id="links"></div></div>
 </div>
 
 <div id="pscrim"></div>
@@ -871,7 +882,8 @@ function mountWv(t) {
   wv.addEventListener('page-favicon-updated', e => { t.icon = e.favicons[0]; drawTabs(); });
   const nav = e => { if (e.isMainFrame === false) return; t.url = e.url; if (t.pwO !== originOf(e.url)) { t.pwO = originOf(e.url); t.pwList = []; } addHist(t, e.url); if (t === active) sync(); };
   wv.addEventListener('did-navigate', nav); wv.addEventListener('did-navigate-in-page', nav);
-  wv.addEventListener('did-start-loading', () => { t.loading = true; if (t === active) sync(); });
+  wv.addEventListener('did-start-loading', () => { t.loading = true; if (t.err) { t.err = null; if (t === active) showErr(); } if (t === active) sync(); });
+  wv.addEventListener('did-fail-load', e => { if (!e.isMainFrame || e.errorCode === -3) return; t.err = { code: e.errorCode, desc: e.errorDescription, url: e.validatedURL || t.url }; if (t === active) showErr(); });
   wv.addEventListener('did-stop-loading', () => {
     t.loading = false;
     const h = hist[0], ti = safe(() => wv.getTitle());
@@ -992,7 +1004,7 @@ function sync() {
   $('#fwd').disabled = !safe(() => active.wv.canGoForward());
   document.title = (active.title || 'Vibe Browser') + (INC ? ' — Инкогнито' : ' — Vibe Browser');
   $('#wtitle').textContent = (active.title && active.url ? active.title : 'Vibe Browser') + (INC ? ' · Инкогнито' : '');
-  updKey();
+  updKey(); showErr();
 }
 function drawLinks() {
   const b = $('#links'); b.innerHTML = ''; b.style.display = S.showMarks && !INC ? '' : 'none';
@@ -1708,6 +1720,28 @@ async function drawPw() {
   }
 }
 $('#pq').oninput = () => drawPw();
+
+/* ---------- страница ошибки загрузки ---------- */
+function errText(c) {
+  if (c === -105) return ['Не удаётся найти сайт', 'Проверьте, нет ли опечатки в адресе.'];
+  if (c === -106) return ['Нет подключения к интернету', 'Проверьте сеть и попробуйте ещё раз.'];
+  if (c === -102) return ['Сайт отказал в соединении', 'Возможно, сайт сейчас не работает.'];
+  if (c === -118 || c === -7) return ['Сайт слишком долго не отвечает', 'Сайт может быть перегружен или недоступен из вашей страны без VPN.'];
+  if (c === -101 || c === -100 || c === -324) return ['Соединение с сайтом прервано', 'Некоторые сайты открываются только из определённых стран или через VPN.'];
+  if (c === -109 || c === -21) return ['Сайт недоступен', 'Проверьте подключение к интернету.'];
+  if (c <= -200 && c >= -299) return ['Проблема с сертификатом безопасности', 'Соединение с сайтом небезопасно, поэтому страница не открыта.'];
+  if (c === -20) return ['Страница заблокирована', 'Запрос остановлен блокировщиком рекламы и трекеров или другой настройкой приватности.'];
+  return ['Не удалось открыть страницу', 'Попробуйте обновить страницу чуть позже.'];
+}
+function showErr() {
+  const t = active, e = t && t.err, p = $('#errpg');
+  if (!e) { p.classList.remove('on'); return; }
+  const [h, d] = errText(e.code);
+  $('#errico').innerHTML = ico('warn', 34); $('#errt').textContent = h; $('#errd').textContent = d;
+  $('#erru').textContent = (e.url || '') + '  ·  ' + (e.desc || 'ошибка ' + e.code);
+  p.classList.add('on');
+}
+$('#errretry').onclick = () => { const t = active; if (!t) return; t.err = null; showErr(); safe(() => t.wv.reload()); };
 
 /* ---------- настройки ---------- */
 const CATS = ['Внешний вид', 'Новая вкладка', 'Поиск', 'Запуск', 'Вкладки', 'Страницы', 'Приватность', 'Загрузки', 'История', 'Окно', 'Клавиши', 'Данные', 'О браузере', 'Расширения', 'Дата и время', 'Скорость'];

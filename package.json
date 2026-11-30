@@ -18,6 +18,7 @@
     "files": [
       "main.js",
       "index.html",
+      "preload.js",
       "icon.png",
       "fonts/*"
     ],

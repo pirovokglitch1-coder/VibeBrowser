@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, shell, dialog, session, Menu, webContents, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, session, Menu, webContents, screen, safeStorage, clipboard } = require('electron');
+const crypto = require('crypto');
 const path = require('path'), fs = require('fs');
 
 // Аппаратное ускорение выключается только до старта приложения — читаем флаг из файла
@@ -238,6 +239,74 @@ ipcMain.on('ctx-do', (e, a) => {
   if (a.op === 'copyImage') wc.copyImageAt(a.x, a.y);
   else if (a.op === 'inspect') wc.inspectElement(a.x, a.y);
 });
+
+/* ---------- пароли ----------
+   Хранилище целиком шифруется средствами Windows (DPAPI через safeStorage) и лежит в файле vault.dat рядом с данными браузера.
+   Оно никуда не отправляется, страницы сайтов к нему доступа не имеют, а пароли вне окна браузера не расшифровываются. */
+const vaultFile = path.join(app.getPath('userData'), 'vault.dat');
+let vault = null, vaultErr = '';
+const fromUI = e => !!BrowserWindow.fromWebContents(e.sender);
+const okOrigin = o => typeof o === 'string' && (/^https:\/\/[^\/\s]+$/.test(o) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o));
+const cut = (v, n) => String(v == null ? '' : v).slice(0, n);
+const cleanField = f => (f && typeof f === 'object') ? { id: cut(f.id, 120), name: cut(f.name, 120), ac: cut(f.ac, 40), type: cut(f.type, 20) } : null;
+function vaultLoad() {
+  if (vault) return vault;
+  vault = { items: [], never: [] };
+  if (!safeStorage.isEncryptionAvailable()) { vaultErr = 'В этой системе шифрование недоступно, поэтому пароли не сохраняются.'; return vault; }
+  try {
+    if (fs.existsSync(vaultFile)) {
+      const d = JSON.parse(safeStorage.decryptString(fs.readFileSync(vaultFile)));
+      vault = { items: Array.isArray(d.items) ? d.items : [], never: Array.isArray(d.never) ? d.never : [] };
+    }
+  } catch (e) { vaultErr = 'Не удалось расшифровать хранилище паролей (возможно, оно создано под другой учётной записью Windows). Данные не тронуты.'; }
+  return vault;
+}
+function vaultSave() {
+  if (vaultErr || !safeStorage.isEncryptionAvailable()) return false;
+  try {
+    const tmp = vaultFile + '.tmp';
+    fs.writeFileSync(tmp, safeStorage.encryptString(JSON.stringify(vault)));
+    fs.renameSync(tmp, vaultFile); return true;
+  } catch (e) { return false; }
+}
+ipcMain.handle('pw-status', e => { if (!fromUI(e)) return { ok: false, err: '' }; vaultLoad(); return { ok: !vaultErr, err: vaultErr }; });
+ipcMain.handle('pw-list', e => {
+  if (!fromUI(e)) return null; const v = vaultLoad();
+  return { items: v.items.map(i => ({ id: i.id, origin: i.origin, user: i.user, created: i.created, used: i.used })), never: v.never };
+});
+ipcMain.handle('pw-find', (e, origin) => {
+  if (!fromUI(e) || !okOrigin(origin)) return [];
+  return vaultLoad().items.filter(i => i.origin === origin).sort((a, b) => (b.used || 0) - (a.used || 0)).map(i => ({ id: i.id, user: i.user, pass: i.pass, uf: i.uf, pf: i.pf }));
+});
+ipcMain.handle('pw-check', (e, c) => {
+  if (!fromUI(e) || !c || !okOrigin(c.origin)) return 'never';
+  const v = vaultLoad(); if (vaultErr || v.never.includes(c.origin)) return 'never';
+  const user = cut(c.user, 300), ex = v.items.find(i => i.origin === c.origin && i.user === user);
+  if (ex) { if (ex.pass === c.pass) { ex.used = Date.now(); vaultSave(); return 'same'; } return 'update'; }
+  if (!user && v.items.some(i => i.origin === c.origin && i.pass === c.pass)) return 'same';
+  return 'new';
+});
+ipcMain.handle('pw-save', (e, c) => {
+  if (!fromUI(e) || !c || !okOrigin(c.origin) || !c.pass) return { ok: false };
+  const v = vaultLoad(); if (vaultErr) return { ok: false };
+  const user = cut(c.user, 300), pass = cut(c.pass, 500), ex = v.items.find(i => i.origin === c.origin && i.user === user);
+  if (ex) { ex.pass = pass; ex.uf = cleanField(c.uf) || ex.uf; ex.pf = cleanField(c.pf) || ex.pf; ex.used = Date.now(); }
+  else v.items.push({ id: crypto.randomUUID(), origin: c.origin, user, pass, uf: cleanField(c.uf), pf: cleanField(c.pf), created: Date.now(), used: Date.now() });
+  return { ok: vaultSave(), updated: !!ex };
+});
+ipcMain.handle('pw-reveal', (e, id) => { if (!fromUI(e)) return null; const i = vaultLoad().items.find(x => x.id === id); return i ? i.pass : null; });
+ipcMain.handle('pw-copy', (e, id, what) => {
+  if (!fromUI(e)) return false; const i = vaultLoad().items.find(x => x.id === id); if (!i) return false;
+  const text = what === 'user' ? i.user : i.pass; clipboard.writeText(text);
+  if (what !== 'user') setTimeout(() => { try { if (clipboard.readText() === text) clipboard.clear(); } catch (x) {} }, 30000);   // буфер очищается сам
+  return true;
+});
+ipcMain.handle('pw-used', (e, id) => { if (!fromUI(e)) return; const i = vaultLoad().items.find(x => x.id === id); if (i) { i.used = Date.now(); vaultSave(); } });
+ipcMain.handle('pw-del', (e, id) => { if (!fromUI(e)) return false; const v = vaultLoad(); v.items = v.items.filter(x => x.id !== id); return vaultSave(); });
+ipcMain.handle('pw-never', (e, o) => { if (!fromUI(e) || !okOrigin(o)) return false; const v = vaultLoad(); if (!v.never.includes(o)) v.never.push(o); return vaultSave(); });
+ipcMain.handle('pw-unnever', (e, o) => { if (!fromUI(e)) return false; const v = vaultLoad(); v.never = v.never.filter(x => x !== o); return vaultSave(); });
+ipcMain.handle('pw-clear', e => { if (!fromUI(e)) return false; const v = vaultLoad(); v.items = []; return vaultSave(); });
+
 ipcMain.on('incognito', () => create(true));
 ipcMain.on('fullscreen', e => { const w = BrowserWindow.fromWebContents(e.sender); if (w) w.setFullScreen(!w.isFullScreen()); });
 ipcMain.on('relaunch', () => { app.relaunch(); app.exit(0); });

@@ -493,6 +493,50 @@ body.tp-left .tab,body.tp-right .tab{min-width:0}
 /* 4) внутренние блоки меню прокручиваются своей плавной полосой */
 #mmenu,#cmenu{flex-direction:column;overflow:hidden}
 #mmsc,#cmsc{flex:1;min-height:0;overflow-y:auto}
+/* ===== v12: стабильная полоса вкладок и пароли ===== */
+/* «＋» всегда вплотную к последней вкладке: ширина вкладок не зависит от названий */
+.tab{flex:0 0 var(--tw,220px)}
+#tablist{width:max-content}
+body.tp-left #tablist,body.tp-right #tablist{width:100%}
+.tab.entering{flex:none;animation-name:tabinw}
+@keyframes tabinw{from{width:0;min-width:0;padding-left:0;padding-right:0;opacity:0;transform:scale(.8)}to{width:var(--tw,220px);min-width:var(--tw,220px);opacity:1;transform:none}}
+/* пароли */
+#kbtn{position:absolute;right:6px;top:6px;width:34px;height:34px;z-index:6;background:var(--pc);color:var(--onpc);border-radius:calc(17px*var(--k))}
+#kbtn[hidden]{display:none}
+.ow.hask #omni{padding-right:52px}
+#pwp{display:flex;flex-direction:column;overflow:hidden}
+#pwp .pwnote{margin:2px 0 12px;color:var(--on2);font-size:13px;line-height:1.4}
+#pwp #pq{margin-top:0}
+#pwp #plist{flex:1;min-height:0;overflow-y:auto;margin-top:10px}
+.prow{display:flex;align-items:center;gap:12px;padding:10px 6px;border-radius:calc(18px*var(--k))}
+.prow:hover{background:color-mix(in srgb,var(--on) 6%,transparent)}
+.pav{width:42px;height:42px;display:grid;place-items:center;flex:none;font-weight:600;background:var(--pc);color:var(--onpc);border-radius:50%}
+.prow:nth-child(3n+2) .pav{border-radius:calc(14px*var(--k));background:var(--tcc);color:var(--ontc)}
+.prow:nth-child(3n) .pav{border-radius:calc(21px*var(--k)) calc(8px*var(--k)) calc(21px*var(--k)) calc(8px*var(--k));background:var(--scc);color:var(--onsc)}
+.prow .nm{flex:1;min-width:0}
+.prow b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow small{display:block;color:var(--on2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow .pwv{font-family:Consolas,monospace;letter-spacing:.5px}
+.pact{display:flex;gap:0;flex:none}
+.pact .ib{width:32px;height:32px}
+.pwh2{margin:22px 6px 8px;font-size:13px;font-weight:600;color:var(--p)}
+#pwpop{width:380px}
+.pwh{display:flex;align-items:center;gap:14px;padding:6px 6px 10px}
+.pwh b{display:block;font-size:17px;font-weight:500}
+.pwh small{color:var(--on2)}
+.pwf{margin:0 6px 12px;padding:12px 14px;border-radius:calc(18px*var(--k));background:var(--sh)}
+.pwf small{display:block;color:var(--on2);font-size:12px;margin-top:6px}
+.pwf small:first-child{margin-top:0}
+.pwf b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pwpop .crow{padding:0 6px}
+#pwpop .btn.alt{margin-left:6px}
+#pwsave{background:var(--p);color:var(--onp)}
+#kpop{width:320px}
+.kacc{display:flex;align-items:center;gap:12px;width:100%;padding:8px;border-radius:calc(16px*var(--k));text-align:left}
+.kacc:hover{background:color-mix(in srgb,var(--on) 8%,transparent)}
+.kacc .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cfm{position:absolute;top:var(--tb);left:0;right:0;bottom:0;z-index:55;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.42)}
+#cfm.on{display:flex}
 @media(prefers-reduced-motion:reduce){#ntp::before,#ntp::after{animation:none}}
 @media(prefers-reduced-motion:reduce){#load.on{animation:none;width:100%}#dl.busy{animation:none}.side{transition:none}}
 </style></head>
@@ -502,7 +546,7 @@ body.tp-left .tab,body.tp-right .tab{min-width:0}
   <button class="ib" id="back" title="Назад"><i data-i="back"></i></button>
   <button class="ib" id="fwd" title="Вперёд"><i data-i="forward"></i></button>
   <button class="ib" id="reload" title="Обновить (Ctrl+R)"><i data-i="refresh"></i></button>
-  <div class="ow"><button id="oic" title="Информация о сайте и разрешения"></button><textarea id="omni" rows="1" placeholder="Введите адрес или запрос" autocomplete="off" spellcheck="false"></textarea></div>
+  <div class="ow"><button id="oic" title="Информация о сайте и разрешения"></button><button id="kbtn" class="ib" hidden title="Сохранённые пароли"><i data-i="key" data-s="18"></i></button><textarea id="omni" rows="1" placeholder="Введите адрес или запрос" autocomplete="off" spellcheck="false"></textarea></div>
   <button class="ib" id="dl" title="Загрузки (Ctrl+J)"><i data-i="download"></i></button>
   <button class="ib" id="dots" title="Меню"><i data-i="more"></i></button>
   <div id="load"></div>
@@ -513,8 +557,9 @@ body.tp-left .tab,body.tp-right .tab{min-width:0}
 
 <div id="pscrim"></div>
 <div class="pop" id="menu">
-  <button id="mHist"><span><i data-i="history"></i></span>История<kbd>Ctrl+H</kbd></button>
   <button id="mSet"><span><i data-i="settings"></i></span>Настройки</button>
+  <button id="mHist"><span><i data-i="history"></i></span>История<kbd>Ctrl+H</kbd></button>
+  <button id="mPw"><span><i data-i="key"></i></span>Пароли</button>
   <button id="mInc"><span><i data-i="incognito"></i></span>Режим инкогнито<kbd>Ctrl+Shift+N</kbd></button>
 </div>
 <div class="pop" id="dlpop"><h4>Загрузки</h4><div id="dllist"></div><button class="btn" id="dlclear">Очистить список</button></div>
@@ -541,6 +586,21 @@ body.tp-left .tab,body.tp-right .tab{min-width:0}
   </main>
 </aside>
 <div id="toast"></div>
+<aside class="side" id="pwp" aria-label="Пароли">
+  <button class="ib x" data-close title="Закрыть"><i data-i="close"></i></button>
+  <h2>Пароли</h2>
+  <p class="pwnote">Хранятся только на этом компьютере в зашифрованном виде и никуда не отправляются. Сайты не имеют к ним доступа.</p>
+  <input type="text" id="pq" placeholder="Поиск по сайтам и логинам" autocomplete="off">
+  <div id="plist"></div>
+</aside>
+<div class="pop" id="pwpop">
+  <div class="pwh"><span class="blob b0" id="pwico"></span><div><b id="pwt"></b><small id="pws"></small></div></div>
+  <div class="pwf"><small>Логин</small><b id="pwu"></b><small>Пароль</small><b>••••••••</b></div>
+  <div class="crow"><button class="btn big" id="pwsave">Сохранить</button><button class="btn alt big" id="pwnot">Не сейчас</button></div>
+  <button class="btn alt" id="pwnever" style="margin:8px 0 0">Никогда для этого сайта</button>
+</div>
+<div class="pop" id="kpop"><div id="kacc"></div><button class="btn" id="kmanage" style="margin:6px 8px 4px">Все пароли</button></div>
+<div id="cfm"><div class="dlg" role="alertdialog"><h3 id="cfmt"></h3><p id="cfmd"></p><div class="crow"><button class="btn big" id="cfmok">Удалить</button><button class="btn alt big" id="cfmno">Отмена</button></div></div></div>
 <div id="tip"></div><div id="cscrim"></div><div id="cmenu" role="menu"><div id="cmsc"></div></div><div id="mscrim"></div><div id="mmenu" role="listbox"><div id="mmsc"></div></div>
 <div id="wc" role="group" aria-label="Управление окном">
   <span class="wbrand"><i data-i="logo" data-s="18"></i><b id="wtitle">Vibe Browser</b></span>
@@ -557,6 +617,10 @@ const PART = 'inc-' + Date.now(); // без префикса persist: — сес
 if (INC) document.body.classList.add('inc');
 
 const IC = {
+  key: 'M12.65 10C11.83 7.67 9.61 6 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z',
+  eye: 'M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z',
+  eyeoff: 'M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z',
+  person: 'M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z',
   chevl: 'M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z',
   chevr: 'M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z',
   cpy: 'M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z',
@@ -624,7 +688,7 @@ const DEF = {
   blockAds: true, dnt: false, thirdCookies: false, httpsOnly: false, blockPopups: true, pMedia: 'ask', pGeo: 'ask', pNotif: 'ask', clearOnExit: false,
   askDl: false, dlDir: '', dlPopup: true, dlNotify: true, dlOpen: false,
   histOn: true, histDays: '0', clearHistExit: false,
-  onTop: false, startMax: false, noHw: false, card: true, customColors: [], lowEnd: false, sleepMin: 10, pageScroll: true, wheelZoom: true, zoomStep: 5,
+  onTop: false, startMax: false, noHw: false, card: true, customColors: [], lowEnd: false, sleepMin: 10, pageScroll: true, wheelZoom: true, zoomStep: 5, pwSave: true, pwFill: true,
   tabPos: 'top', ntpFont: 'inherit', bgBlur: 0, bgDim: 25, tFmt: '24', tSec: false, dFmt: 'long', tzone: 'system', dLoc: 'ru', tChip: false, clockSize: 'l'
 };
 let S = Object.assign({}, DEF, JSON.parse(localStorage.settings || '{}'));
@@ -799,12 +863,13 @@ function mountWv(t) {
   if (INC) wv.setAttribute('partition', PART);
   if (UA[S.ua]) wv.setAttribute('useragent', UA[S.ua]);
   const wp = []; if (!S.js) wp.push('javascript=no'); if (S.noAutoplay) wp.push('autoplayPolicy=document-user-activation-required');
-  if (wp.length) wv.setAttribute('webpreferences', wp.join(','));
+  wp.push('contextIsolation=yes');   // скрипт паролей работает в изолированном мире и недоступен сайту
+  wv.setAttribute('webpreferences', wp.join(',')); wv.setAttribute('preload', PRELOAD_URL);
   const ph = t.wv; if (ph && ph.parentNode) ph.replaceWith(wv); else $('#views').append(wv);
   t.wv = wv; t.lazy = false; t.mounted = true; t.dom = false; t.dk = t.sk = null;
   wv.addEventListener('page-title-updated', e => { t.title = e.title; drawTabs(); });
   wv.addEventListener('page-favicon-updated', e => { t.icon = e.favicons[0]; drawTabs(); });
-  const nav = e => { if (e.isMainFrame === false) return; t.url = e.url; addHist(t, e.url); if (t === active) sync(); };
+  const nav = e => { if (e.isMainFrame === false) return; t.url = e.url; if (t.pwO !== originOf(e.url)) { t.pwO = originOf(e.url); t.pwList = []; } addHist(t, e.url); if (t === active) sync(); };
   wv.addEventListener('did-navigate', nav); wv.addEventListener('did-navigate-in-page', nav);
   wv.addEventListener('did-start-loading', () => { t.loading = true; if (t === active) sync(); });
   wv.addEventListener('did-stop-loading', () => {
@@ -815,6 +880,7 @@ function mountWv(t) {
   });
   wv.addEventListener('dom-ready', () => { t.dom = true; t.dk = null; t.sk = null; applyTab(t); });
   wv.addEventListener('console-message', e => { const m = e.message; if (m && m.startsWith('__vz__') && S.wheelZoom) zoomWheel(t, parseFloat(m.slice(6)) || 0); });
+  wv.addEventListener('ipc-message', e => pwMsg(t, e));
   if (t.url) wv.src = t.url;
 }
 // lazy: вкладка создаётся «спящей» (без процесса страницы) и просыпается при открытии
@@ -926,6 +992,7 @@ function sync() {
   $('#fwd').disabled = !safe(() => active.wv.canGoForward());
   document.title = (active.title || 'Vibe Browser') + (INC ? ' — Инкогнито' : ' — Vibe Browser');
   $('#wtitle').textContent = (active.title && active.url ? active.title : 'Vibe Browser') + (INC ? ' · Инкогнито' : '');
+  updKey();
 }
 function drawLinks() {
   const b = $('#links'); b.innerHTML = ''; b.style.display = S.showMarks && !INC ? '' : 'none';
@@ -942,7 +1009,7 @@ function closeAll() {
   document.querySelectorAll('.side,.pop').forEach(e => e.classList.remove('on'));
   $('#scrim').classList.remove('on'); $('#pscrim').classList.remove('on');
 }
-function openSide(id) { if (id === 'set') ensureSet(); closeAll(); $('#' + id).classList.add('on'); $('#scrim').classList.add('on'); if (id === 'hist') { histMax = 120; $('#hq').value = ''; drawHist(); } }
+function openSide(id) { if (id === 'set') ensureSet(); if (id === 'pwp') { $('#pq').value = ''; setTimeout(drawPw, 0); } closeAll(); $('#' + id).classList.add('on'); $('#scrim').classList.add('on'); if (id === 'hist') { histMax = 120; $('#hq').value = ''; drawHist(); } }
 function openPop(id) { closeAll(); $('#' + id).classList.add('on'); $('#pscrim').classList.add('on'); }
 $('#scrim').onclick = $('#pscrim').onclick = closeAll;
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeAll);
@@ -950,6 +1017,7 @@ $('#dots').onclick = () => openPop('menu');
 $('#dl').onclick = () => { drawDl(); openPop('dlpop'); };
 $('#mHist').onclick = () => openSide('hist');
 $('#mSet').onclick = () => openSide('set');
+$('#mPw').onclick = () => openSide('pwp');
 $('#mInc').onclick = () => { closeAll(); ipcRenderer.send('incognito'); };
 $('#hq').oninput = () => { histMax = 120; drawHist(); };
 $('#hclear').onclick = () => { hist = []; saveHist(); drawHist(); };
@@ -1518,6 +1586,129 @@ const pageSbJs = acc => `(() => {
   sch();
 })()`;
 
+/* ---------- пароли: только на этом компьютере, в зашифрованном виде ---------- */
+const PRELOAD_URL = new URL('preload.js', location.href).href;
+function askConfirm(title, text, ok = 'Удалить') {
+  return new Promise(res => {
+    $('#cfmt').textContent = title; $('#cfmd').textContent = text; $('#cfmok').textContent = ok; $('#cfm').classList.add('on');
+    const done = v => { $('#cfm').classList.remove('on'); $('#cfmok').onclick = $('#cfmno').onclick = null; res(v); };
+    $('#cfmok').onclick = () => done(true); $('#cfmno').onclick = () => done(false);
+    $('#cfmno').focus();
+  });
+}
+addEventListener('keydown', e => { if (e.key === 'Escape' && $('#cfm').classList.contains('on')) { $('#cfmno').click(); e.preventDefault(); e.stopPropagation(); } }, true);
+
+// сообщения от скрипта внутри страницы
+function pwMsg(t, e) {
+  const d = e.args && e.args[0]; if (!d || typeof d !== 'object') return;
+  const o = originOf(safe(() => t.wv.getURL()) || t.url);
+  if (!o || d.origin !== o) return;   // сообщение должно прийти от самой открытой страницы
+  if (e.channel === 'pw-ready') pwReady(t, d);
+  else if (e.channel === 'pw-capture') pwCapture(t, d);
+  else if (e.channel === 'pw-user') t.pendUser = { o, user: String(d.user || '').slice(0, 200), ts: Date.now() };
+  else if (e.channel === 'pw-filled' && d.id) ipcRenderer.invoke('pw-used', d.id);
+}
+async function pwReady(t, d) {   // на странице есть форма входа: если пароль для этого сайта сохранён, подставляем
+  if (!S.pwFill) return;
+  const list = await ipcRenderer.invoke('pw-find', d.origin);
+  if (!list || !list.length) return;
+  t.pwList = list.map(x => ({ id: x.id, user: x.user }));
+  if (t === active) updKey();
+  safe(() => t.wv.send('pw-fill', { creds: list }));
+}
+let pwPend = null, pwTm = 0;
+async function pwCapture(t, d) {
+  if (INC || !S.pwSave) return;
+  const pass = String(d.pass || ''); if (!pass || pass.length > 500) return;
+  let user = String(d.user || '').slice(0, 300);
+  if (!user && t.pendUser && t.pendUser.o === d.origin && Date.now() - t.pendUser.ts < 300000) user = t.pendUser.user;   // логин, введённый на прошлом шаге
+  const cred = { origin: d.origin, user, pass, uf: d.uf || null, pf: d.pf || null };
+  const st = await ipcRenderer.invoke('pw-check', cred);   // new | update | same | never
+  if (st !== 'new' && st !== 'update') return;
+  pwPend = { t, cred, st };
+  $('#pwt').textContent = st === 'update' ? 'Обновить пароль?' : 'Сохранить пароль?';
+  $('#pws').textContent = hostOnly(cred.origin); $('#pwu').textContent = cred.user || '— без логина —';
+  $('#pwsave').textContent = st === 'update' ? 'Обновить' : 'Сохранить';
+  $('#pwico').innerHTML = ico('key', 28);
+  closeAll(); $('#pwpop').classList.add('on');
+  clearTimeout(pwTm); pwTm = setTimeout(hidePw, 120000);
+}
+function hidePw() { clearTimeout(pwTm); $('#pwpop').classList.remove('on'); pwPend = null; }
+$('#pwsave').onclick = async () => {
+  const p = pwPend; hidePw(); if (!p) return;
+  const r = await ipcRenderer.invoke('pw-save', p.cred);
+  toast(r && r.ok ? (r.updated ? 'Пароль обновлён' : 'Пароль сохранён') : 'Не удалось сохранить пароль');
+};
+$('#pwnot').onclick = hidePw;
+$('#pwnever').onclick = async () => { const p = pwPend; hidePw(); if (p) { await ipcRenderer.invoke('pw-never', p.cred.origin); toast('Для этого сайта пароли предлагать не будем'); } };
+
+// кнопка-ключ в адресной строке: на странице есть сохранённые данные для входа
+function updKey() {
+  const has = !!(active && active.pwList && active.pwList.length);
+  $('#kbtn').hidden = !has; $('#kbtn').parentNode.classList.toggle('hask', has);
+  if (pwPend && pwPend.t !== active) hidePw();
+}
+function popAt(id, anchor) {
+  const r = anchor.getBoundingClientRect(), pop = $('#' + id);
+  openPop(id); pop.style.right = 'auto';
+  pop.style.left = Math.max(8, Math.min(r.right - pop.offsetWidth, innerWidth - pop.offsetWidth - 8)) + 'px'; pop.style.top = (r.bottom + 8) + 'px';
+}
+$('#kbtn').onclick = async () => {
+  const t = active, o = originOf(t.url); if (!o) return;
+  const list = await ipcRenderer.invoke('pw-find', o), box = $('#kacc'); box.innerHTML = '';
+  list.forEach(c => {
+    const b = document.createElement('button'); b.className = 'kacc';
+    const ic = document.createElement('span'); ic.className = 'fi'; ic.innerHTML = ico('person', 20);
+    const tx = document.createElement('span'); tx.className = 'nm'; tx.textContent = c.user || '— без логина —'; b.append(ic, tx);
+    b.onclick = () => { closeAll(); safe(() => t.wv.send('pw-fill', { creds: [c], force: true })); };
+    box.append(b);
+  });
+  popAt('kpop', $('#kbtn'));
+};
+$('#kmanage').onclick = () => openSide('pwp');
+
+// раздел «Пароли»
+async function drawPw() {
+  const box = $('#plist'); box.innerHTML = '';
+  const st = await ipcRenderer.invoke('pw-status');
+  if (!st.ok) { box.append(mkEl('p', 'muted', st.err || 'Хранилище недоступно.')); return; }
+  const data = await ipcRenderer.invoke('pw-list'); if (!data) return;
+  const q = $('#pq').value.trim().toLowerCase();
+  const items = data.items.filter(i => !q || i.origin.toLowerCase().includes(q) || (i.user || '').toLowerCase().includes(q))
+    .sort((a, b) => hostOnly(a.origin).localeCompare(hostOnly(b.origin)) || (a.user || '').localeCompare(b.user || ''));
+  if (!items.length) box.append(mkEl('p', 'muted', q ? 'Ничего не найдено.' : 'Сохранённых паролей пока нет. Войдите на сайт, и браузер предложит сохранить пароль.'));
+  items.forEach(it => {
+    const r = mkEl('div', 'prow'), host = hostOnly(it.origin);
+    const av = mkEl('span', 'pav', (host.replace(/^www\./, '')[0] || '•').toUpperCase());
+    const tx = mkEl('div', 'nm'), pv = mkEl('small', 'pwv', '••••••••');
+    tx.append(mkEl('b', '', host), mkEl('small', '', it.user || '— без логина —'), pv);
+    const act = mkEl('div', 'pact');
+    const btn = (ic, title, fn) => { const b = mkEl('button', 'ib'); b.innerHTML = ico(ic, 18); b.title = title; b.onclick = fn; act.append(b); return b; };
+    let shown = false, tmr;
+    const hide = () => { shown = false; pv.textContent = '••••••••'; eye.innerHTML = ico('eye', 18); clearTimeout(tmr); };
+    const eye = btn('eye', 'Показать пароль', async () => {
+      if (shown) return hide();
+      const p = await ipcRenderer.invoke('pw-reveal', it.id); if (p == null) return;
+      shown = true; pv.textContent = p; eye.innerHTML = ico('eyeoff', 18); tmr = setTimeout(hide, 15000);   // через 15 секунд пароль снова скрывается
+    });
+    btn('person', 'Копировать логин', () => { ipcRenderer.invoke('pw-copy', it.id, 'user'); toast('Логин скопирован'); });
+    btn('key', 'Копировать пароль', () => { ipcRenderer.invoke('pw-copy', it.id, 'pass'); toast('Пароль скопирован, буфер очистится через 30 секунд'); });
+    btn('opnw', 'Открыть сайт', () => { closeAll(); newTab(it.origin); });
+    btn('delete', 'Удалить пароль', async () => { if (await askConfirm('Удалить пароль?', host + (it.user ? ' · ' + it.user : ''), 'Удалить')) { await ipcRenderer.invoke('pw-del', it.id); drawPw(); } });
+    r.append(av, tx, act); box.append(r);
+  });
+  if (data.never.length) {
+    box.append(mkEl('h3', 'pwh2', 'Пароли не предлагаются для'));
+    data.never.forEach(o => {
+      const r = mkEl('div', 'prow'), tx = mkEl('div', 'nm'), b = mkEl('button', 'btn alt', 'Убрать');
+      tx.append(mkEl('b', '', hostOnly(o))); b.style.margin = '0';
+      b.onclick = async () => { await ipcRenderer.invoke('pw-unnever', o); drawPw(); };
+      r.append(tx, b); box.append(r);
+    });
+  }
+}
+$('#pq').oninput = () => drawPw();
+
 /* ---------- настройки ---------- */
 const CATS = ['Внешний вид', 'Новая вкладка', 'Поиск', 'Запуск', 'Вкладки', 'Страницы', 'Приватность', 'Загрузки', 'История', 'Окно', 'Клавиши', 'Данные', 'О браузере', 'Расширения', 'Дата и время', 'Скорость'];
 const ORD = [0, 1, 2, 3, 4, 5, 15, 6, 7, 8, 14, 13, 9, 10, 11, 12];
@@ -1616,6 +1807,10 @@ const R = [
   { c: 15, t: 'tgl', k: 'images', l: 'Загружать изображения', d: 'Отключите, чтобы страницы грузились ещё быстрее' },
   { c: 15, t: 'tgl', k: 'noHw', l: 'Отключить аппаратное ускорение', d: 'Иногда помогает на старых видеокартах. Нужен перезапуск' },
   { c: 15, t: 'btn', l: 'Перезапустить браузер', b: 'Перезапуск', fn: () => ipcRenderer.send('relaunch') },
+  { c: 6, t: 'tgl', k: 'pwSave', l: 'Предлагать сохранять пароли', d: 'Браузер сам находит на странице входа поля логина и пароля' },
+  { c: 6, t: 'tgl', k: 'pwFill', l: 'Подставлять сохранённые пароли', d: 'Только на сайтах, где пароль уже сохранён, и только по защищённому соединению' },
+  { c: 6, t: 'btn', l: 'Менеджер паролей', d: 'Пароли шифруются средствами Windows и хранятся только на этом компьютере', b: 'Открыть', fn: () => openSide('pwp') },
+  { c: 6, t: 'btn', l: 'Удалить все пароли', b: 'Удалить', fn: async () => { if (await askConfirm('Удалить все пароли?', 'Это действие нельзя отменить.', 'Удалить всё')) { await ipcRenderer.invoke('pw-clear'); toast('Пароли удалены'); } } },
   { c: 6, t: 'tgl', k: 'blockAds', l: 'Блокировать рекламу и трекеры', d: 'Базовый список рекламных и аналитических доменов' },
   { c: 6, t: 'tgl', k: 'dnt', l: 'Отправлять «Не отслеживать»', d: 'Заголовки DNT и Global Privacy Control' },
   { c: 6, t: 'tgl', k: 'thirdCookies', l: 'Блокировать сторонние cookie', d: 'Может нарушить вход через сторонние сервисы' },
@@ -1907,7 +2102,7 @@ if (cfonts.some(f => f.n === S.font || f.n === S.ntpFont)) regFonts(); else (win
 if (!INC) ipcRenderer.send('perm-init', sitePerms);
 document.querySelectorAll('[data-i]').forEach(e => e.innerHTML = ico(e.dataset.i, +e.dataset.s || 22));
 sbAttach($('#smain'), $('#set'), 4); sbAttach($('#scats'), $('#set'), 18); sbAttach($('#hlist'), $('#hist'), 4); sbAttach($('#dllist'), $('#dlpop'));
-sbAttach($('#mmsc'), $('#mmenu'), 4); sbAttach($('#cmsc'), $('#cmenu'), 4); sbAttach($('#tscroll'), $('#tabs'));
+sbAttach($('#plist'), $('#pwp'), 4); sbAttach($('#mmsc'), $('#mmenu'), 4); sbAttach($('#cmsc'), $('#cmenu'), 4); sbAttach($('#tscroll'), $('#tabs'));
 theme(); applyView(); drawDl(); sendCfg();
 setTimeout(() => { if (INC) return; const t = S.engine === 'custom' ? S.custom : ENG[S.engine][1]; const o = safe(() => new URL(t).origin); if (o) ipcRenderer.send('preconnect', o); }, 1200);
 (function start() {

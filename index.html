@@ -568,6 +568,9 @@ body.tp-left .tab,body.tp-right .tab{flex:none;width:100%}
 body.tp-left .tab.s1,body.tp-left .tab.s2,body.tp-right .tab.s1,body.tp-right .tab.s2{justify-content:flex-start}
 /* дата на стартовой странице не прилипает к цифрам времени */
 #ntpclock b{margin-bottom:10px}
+/* ===== v15: у узких вкладок нет крестика при наведении — он есть только у раскрытой (активной) вкладки ===== */
+.tab.s2:not(.on) button{display:none}
+.tab.s2:not(.on):hover .tic{opacity:1}
 @media(prefers-reduced-motion:reduce){#ntp::before,#ntp::after{animation:none}}
 @media(prefers-reduced-motion:reduce){#load.on{animation:none;width:100%}#dl.busy{animation:none}.side{transition:none}}
 </style></head>

@@ -547,6 +547,27 @@ body.tp-left .tab,body.tp-right .tab{flex:none;width:100%}
 #errpg small{color:var(--on2);opacity:.8;max-width:80%;overflow-wrap:anywhere}
 #errpg .btn{margin-top:14px}
 #errpg .blob{width:72px;height:72px}
+/* ===== v14: вкладки сужаются, когда их много; круглые стрелки и мягкие края ===== */
+.tab{min-width:0;position:relative;transition:width .24s cubic-bezier(.2,.8,.2,1),border-radius .2s ease,background-color .2s,color .2s}
+@keyframes tabinw{from{width:0;padding-left:0;padding-right:0;opacity:0;transform:scale(.8)}to{width:var(--ew,var(--tw,220px));opacity:1;transform:none}}
+/* средняя ширина: крестик появляется при наведении поверх названия */
+.tab.s1:not(.on) button{position:absolute;right:4px;top:50%;margin-top:-13px;opacity:0;background:var(--sc);transition:opacity .15s}
+.tab.s1:not(.on):hover button{opacity:1}
+/* узкая ширина: остаётся только значок, при наведении он заменяется крестиком */
+.tab.s2{justify-content:center;padding:0}
+.tab.s2 .ttl{display:none}
+.tab.s2:not(.on) button{right:auto;left:50%;margin-left:-13px}
+.tab.s2:not(.on) .tic{transition:opacity .15s}
+.tab.s2:not(.on):hover .tic{opacity:0}
+/* прокрутка: круглые стрелки и мягкое затухание краёв вместо резкого среза */
+.tnav{height:36px}
+.tnav.on{width:36px;border-radius:50%}
+#tscroll.fl{-webkit-mask-image:linear-gradient(90deg,transparent,#000 22px);mask-image:linear-gradient(90deg,transparent,#000 22px)}
+#tscroll.fr{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent)}
+#tscroll.fl.fr{-webkit-mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 22px),transparent)}
+body.tp-left .tab.s1,body.tp-left .tab.s2,body.tp-right .tab.s1,body.tp-right .tab.s2{justify-content:flex-start}
+/* дата на стартовой странице не прилипает к цифрам времени */
+#ntpclock b{margin-bottom:10px}
 @media(prefers-reduced-motion:reduce){#ntp::before,#ntp::after{animation:none}}
 @media(prefers-reduced-motion:reduce){#load.on{animation:none;width:100%}#dl.busy{animation:none}.side{transition:none}}
 </style></head>
@@ -951,7 +972,7 @@ function tabEl(t) {
   d.onauxclick = e => { if (e.button === 1 && S.midClose) closeTab(t); };
   x.onclick = e => { e.stopPropagation(); closeTab(t); };
   const cl = document.body.classList;
-  if (tabsReady && !cl.contains('noanim') && !cl.contains('lowend')) { d.classList.add('entering'); setTimeout(() => d.classList.remove('entering'), 320); }
+  if (tabsReady && !cl.contains('noanim') && !cl.contains('lowend')) { d.classList.add('entering'); setTimeout(() => { d.classList.remove('entering'); updNav(); layoutTabsSoon(); }, 330); }
   return d;
 }
 function updTab(t) {
@@ -984,7 +1005,7 @@ function drawTabsNow() {
   tabs.forEach(t => { updTab(t); const el = t.el; if (el === ref) ref = live(ref.nextSibling); else box.insertBefore(el, ref); });
   const tabsEl = $('#tabs');   // кнопка «＋» стоит сразу за списком вкладок и всегда остаётся на виду
   if (plusBtn.parentNode !== tabsEl) tabsEl.insertBefore(plusBtn, $('#tnext').nextSibling);
-  updNav();
+  layoutTabs(); updNav();
   if (needShow) { needShow = false; requestAnimationFrame(() => ensureVisible(active)); setTimeout(() => { ensureVisible(active); updNav(); }, 320); }
   saveSession();
 }
@@ -1526,8 +1547,31 @@ function sbAttach(el, par, off = 0) {
 const horizTabs = () => !document.body.classList.contains('tp-left') && !document.body.classList.contains('tp-right');
 function updNav() {
   const ts = $('#tscroll'), h = horizTabs(), max = ts.scrollWidth - ts.clientWidth;
-  $('#tprev').classList.toggle('on', h && ts.scrollLeft > 1);
-  $('#tnext').classList.toggle('on', h && ts.scrollLeft < max - 1);
+  if (ts.querySelector('.entering,.closing')) return;   // пока вкладка появляется или закрывается, стрелки не трогаем
+  const l = h && ts.scrollLeft > 1, r = h && ts.scrollLeft < max - 1;
+  $('#tprev').classList.toggle('on', l); $('#tnext').classList.toggle('on', r);
+  ts.classList.toggle('fl', l); ts.classList.toggle('fr', r);
+}
+// ширина вкладок подбирается по их количеству: чем больше вкладок, тем они уже (как в Chrome)
+const TAB_MIN = 44, ACT_MIN = 112;
+let ltq = 0;
+function layoutTabsSoon() { if (ltq) return; ltq = requestAnimationFrame(() => { ltq = 0; layoutTabs(); updNav(); }); }
+function layoutTabs() {
+  const list = tabs.filter(t => t.el), ts = $('#tscroll');
+  if (!horizTabs() || !list.length) { list.forEach(t => { t.el.style.width = ''; t.el.style.removeProperty('--ew'); t.el.classList.remove('s1', 's2'); }); return; }
+  ts.style.flex = '1 1 0';   // временно даём списку всё свободное место, чтобы измерить его
+  const A = ts.clientWidth + ($('#tprev').classList.contains('on') ? 39 : 0) + ($('#tnext').classList.contains('on') ? 39 : 0);
+  ts.style.flex = '';
+  const n = list.length, tw = +S.tw || 220, gaps = 6 * (n - 1), eq = Math.floor((A - gaps) / n);
+  let w, wa;
+  if (n * tw + gaps <= A) w = wa = tw;
+  else if (eq >= ACT_MIN || n === 1) w = wa = Math.min(tw, Math.max(eq, ACT_MIN));
+  else { wa = Math.min(tw, ACT_MIN); w = Math.max(TAB_MIN, Math.floor((A - gaps - wa) / (n - 1))); }   // активная вкладка остаётся читаемой
+  list.forEach(t => {
+    const ww = t === active ? wa : w, el = t.el;
+    el.style.width = ww + 'px'; el.style.setProperty('--ew', ww + 'px');
+    el.classList.toggle('s1', ww < 108); el.classList.toggle('s2', ww < 72);
+  });
 }
 function ensureVisible(t) {
   const el = t && t.el, ts = $('#tscroll'); if (!el || !ts) return;
@@ -1541,6 +1585,7 @@ $('#tnext').onclick = () => $('#tscroll').scrollBy({ left: Math.max(200, $('#tsc
 $('#tscroll').addEventListener('scroll', updNav, { passive: true });
 $('#tscroll').addEventListener('wheel', e => { if (horizTabs() && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) { $('#tscroll').scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 new ResizeObserver(updNav).observe($('#tscroll')); new ResizeObserver(updNav).observe($('#tablist'));
+new ResizeObserver(layoutTabsSoon).observe($('#tabs')); new ResizeObserver(layoutTabsSoon).observe($('#tclock'));
 
 // масштаб для каждого сайта отдельно, Ctrl + колесо меняет его плавно и точно
 let siteZoom = JSON.parse(localStorage.siteZoom || '{}'), szt;

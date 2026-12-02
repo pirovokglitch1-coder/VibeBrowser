@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, dialog, session, Menu, webContents, screen, safeStorage, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, session, Menu, webContents, screen, safeStorage, clipboard, net } = require('electron');
 const crypto = require('crypto');
 const path = require('path'), fs = require('fs');
 
@@ -307,6 +307,52 @@ ipcMain.handle('pw-never', (e, o) => { if (!fromUI(e) || !okOrigin(o)) return fa
 ipcMain.handle('pw-unnever', (e, o) => { if (!fromUI(e)) return false; const v = vaultLoad(); v.never = v.never.filter(x => x !== o); return vaultSave(); });
 ipcMain.handle('pw-clear', e => { if (!fromUI(e)) return false; const v = vaultLoad(); v.items = []; return vaultSave(); });
 
+
+/* ---------- логотипы быстрых ссылок ----------
+   Значок берётся прямо с самого сайта (никаких сторонних сервисов) и кэшируется на диске. */
+const favDir = path.join(app.getPath('userData'), 'favicons');
+const MIME = { svg: 'image/svg+xml', ico: 'image/x-icon', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
+ipcMain.handle('fav-get', async (e, url) => {
+  if (!fromUI(e)) return null;
+  let u; try { u = new URL(url); } catch (x) { return null; }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  const f = path.join(favDir, crypto.createHash('sha1').update(u.origin).digest('hex'));
+  try {
+    if (fs.existsSync(f + '.json')) {
+      const meta = JSON.parse(fs.readFileSync(f + '.json', 'utf8'));
+      return meta.mime ? 'data:' + meta.mime + ';base64,' + fs.readFileSync(f + '.bin').toString('base64') : '';
+    }
+  } catch (x) {}
+  const get = (href) => net.fetch(href, { redirect: 'follow', signal: AbortSignal.timeout(6000) });
+  let html = '', base = u.origin + '/';
+  try { const r = await get(u.origin + '/'); html = (await r.text()).slice(0, 300000); base = r.url || base; } catch (x) { return null; }   // сеть недоступна — попробуем позже
+  const cands = [], re = /<link\b[^>]*>/gi; let t;
+  while ((t = re.exec(html))) {
+    const tag = t[0], rel = ((/rel\s*=\s*["']?([^"'>]+)/i.exec(tag) || [])[1] || '').toLowerCase();
+    const href = (/href\s*=\s*["']([^"']+)["']/i.exec(tag) || [])[1];
+    if (!/icon/.test(rel) || !href) continue;
+    const size = +((/sizes\s*=\s*["']?(\d+)/i.exec(tag) || [])[1] || 0), type = ((/type\s*=\s*["']([^"']+)/i.exec(tag) || [])[1] || '').toLowerCase();
+    const svg = /svg/.test(type) || /\.svg(\?|$)/i.test(href), apple = /apple/.test(rel), ico = /\.ico(\?|$)/i.test(href) || /icon$/.test(type);
+    cands.push({ href, score: svg ? 100 : apple ? 10 : ico ? 30 : 60 + Math.min(size, 128) / 4 });
+  }
+  cands.sort((a, b) => b.score - a.score); cands.push({ href: '/favicon.ico' });
+  fs.mkdirSync(favDir, { recursive: true });
+  for (const c of cands.slice(0, 5)) {
+    try {
+      const href = new URL(c.href, base).href, r = await get(href);
+      if (!r.ok) continue;
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (!buf.length || buf.length > 400000) continue;
+      const ext = (href.split('?')[0].split('.').pop() || '').toLowerCase(), ct = (r.headers.get('content-type') || '').split(';')[0].trim();
+      const mime = /^image\//.test(ct) ? ct : MIME[ext];
+      if (!mime || /html|text/.test(mime)) continue;
+      fs.writeFileSync(f + '.bin', buf); fs.writeFileSync(f + '.json', JSON.stringify({ mime }));
+      return 'data:' + mime + ';base64,' + buf.toString('base64');
+    } catch (x) {}
+  }
+  fs.writeFileSync(f + '.json', JSON.stringify({ mime: '' }));   // у сайта нет значка — больше не спрашиваем
+  return '';
+});
 ipcMain.on('incognito', () => create(true));
 ipcMain.on('fullscreen', e => { const w = BrowserWindow.fromWebContents(e.sender); if (w) w.setFullScreen(!w.isFullScreen()); });
 ipcMain.on('relaunch', () => { app.relaunch(); app.exit(0); });

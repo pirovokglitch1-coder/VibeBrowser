@@ -571,6 +571,10 @@ body.tp-left .tab.s1,body.tp-left .tab.s2,body.tp-right .tab.s1,body.tp-right .t
 /* ===== v15: у узких вкладок нет крестика при наведении — он есть только у раскрытой (активной) вкладки ===== */
 .tab.s2:not(.on) button{display:none}
 .tab.s2:not(.on):hover .tic{opacity:1}
+/* ===== v16: все быстрые ссылки одинаковые — скруглённый прямоугольник с круглым логотипом ===== */
+#links .chip,#links .chip:nth-child(3n+2),#links .chip:nth-child(3n){background:var(--pc);color:var(--onpc);border-radius:calc(28px*var(--k))}
+#links .chip .av,#links .chip:nth-child(3n+2) .av,#links .chip:nth-child(3n) .av{border-radius:50%;background:var(--s);color:var(--p)}
+.av.logo i{display:block;width:22px;height:22px;background:var(--p);-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat}
 @media(prefers-reduced-motion:reduce){#ntp::before,#ntp::after{animation:none}}
 @media(prefers-reduced-motion:reduce){#load.on{animation:none;width:100%}#dl.busy{animation:none}.side{transition:none}}
 </style></head>
@@ -1032,7 +1036,7 @@ function sync() {
 }
 function drawLinks() {
   const b = $('#links'); b.innerHTML = ''; b.style.display = S.showMarks && !INC ? '' : 'none';
-  marks.forEach(m => { const c = document.createElement('button'); c.className = 'chip'; const av = document.createElement('span'); av.className = 'av'; av.textContent = (m[0][0] || '•').toUpperCase(); c.append(av, document.createTextNode(m[0])); c.onclick = () => go(m[1]); c._m = m; c.onmouseenter = () => { if (!INC) ipcRenderer.send('preconnect', m[1]); }; b.append(c); });
+  marks.forEach(m => { const c = document.createElement('button'); c.className = 'chip'; const av = document.createElement('span'); av.className = 'av'; av.textContent = (m[0][0] || '•').toUpperCase(); logoFor(av, m[1]); c.append(av, document.createTextNode(m[0])); c.onclick = () => go(m[1]); c._m = m; c.onmouseenter = () => { if (!INC) ipcRenderer.send('preconnect', m[1]); }; b.append(c); });
 }
 function go(v) {
   const u = norm(v); if (!u) return;
@@ -1511,7 +1515,7 @@ addEventListener('mouseup', () => { if (sbDrag) { sbDrag = null; sbRaf = request
 document.addEventListener('mouseleave', () => { if (sbHot && !sbDrag) { sbTo(sbHot, 0); sbHot = null; } });
 
 /* ---------- полосы прокрутки Material You: плавно светлеют и расширяются при наведении ---------- */
-function sbAttach(el, par, off = 0) {
+function sbAttach(el, par, off = 0, thr = 1) {
   if (!el || !par || el._sb) return; el._sb = 1;
   el.classList.add('nsb');
   const bar = document.createElement('div'); bar.className = 'sbar';
@@ -1520,7 +1524,7 @@ function sbAttach(el, par, off = 0) {
   const upd = () => {
     raf = 0;
     const ch = el.clientHeight, sh = el.scrollHeight;
-    if (!ch || sh <= ch + 1) { bar.style.display = 'none'; return; }
+    if (!ch || sh <= ch + thr) { bar.style.display = 'none'; return; }
     const pr = par.getBoundingClientRect(), r = el.getBoundingClientRect(), hh = Math.max(48, Math.round(ch * ch / sh)), z = parseFloat(getComputedStyle(par).zoom) || 1;
     bar.style.display = 'block';
     bar.style.left = ((r.right - pr.left) / z - 20 + off) + 'px'; bar.style.top = ((r.top - pr.top) / z) + 'px'; bar.style.height = ch + 'px';
@@ -1790,6 +1794,60 @@ function showErr() {
   p.classList.add('on');
 }
 $('#errretry').onclick = () => { const t = active; if (!t) return; t.err = null; showErr(); safe(() => t.wv.reload()); };
+
+/* ---------- логотипы быстрых ссылок: настоящий значок сайта, перекрашенный в цвет акцента ---------- */
+const favMasks = JSON.parse(localStorage.favMasks || '{}'), favBusy = {};
+// превращаем значок в «силуэт»: прозрачность значка или отличие от фона — это и есть маска, а цвет задаёт тема
+function toMask(src) {
+  return new Promise(res => {
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const N = 64, c = document.createElement('canvas'); c.width = c.height = N;
+        const g = c.getContext('2d', { willReadFrequently: true }), iw = im.naturalWidth || N, ih = im.naturalHeight || N, r = Math.min(N / iw, N / ih);
+        g.drawImage(im, (N - iw * r) / 2, (N - ih * r) / 2, iw * r, ih * r);
+        const d = g.getImageData(0, 0, N, N), px = d.data, src0 = new Uint8ClampedArray(px), tot = N * N * 255;
+        const cover = () => { let v = 0; for (let i = 3; i < px.length; i += 4) v += px[i]; return v / tot; };
+        const fill = f => { for (let i = 0; i < px.length; i += 4) { px[i + 3] = f(i); px[i] = px[i + 1] = px[i + 2] = 255; } };
+        let tr = 0; for (let i = 3; i < src0.length; i += 4) if (src0[i] < 200) tr++;
+        const solidBg = tr / (N * N) < 0.08;
+        const diff = (i, br, bg, bb, k) => Math.min(255, Math.round(Math.max(Math.abs(src0[i] - br), Math.abs(src0[i + 1] - bg), Math.abs(src0[i + 2] - bb)) * k));
+        if (solidBg) {   // значок на сплошном фоне: силуэт — всё, что отличается от цвета фона
+          const q = [0, N - 1, N * (N - 1), N * N - 1].map(k => k * 4);
+          const br = q.reduce((a, k) => a + src0[k], 0) / 4, bg = q.reduce((a, k) => a + src0[k + 1], 0) / 4, bb = q.reduce((a, k) => a + src0[k + 2], 0) / 4;
+          fill(i => diff(i, br, bg, bb, 1.8));
+        } else {
+          fill(i => src0[i + 3]);   // прозрачный значок: берём его форму
+          if (cover() > 0.55) {     // значок — сплошная фигура с рисунком внутри: оставляем сам рисунок
+            let n = 0, ar = 0, ag = 0, ab = 0;
+            for (let i = 0; i < src0.length; i += 4) if (src0[i + 3] > 200) { n++; ar += src0[i]; ag += src0[i + 1]; ab += src0[i + 2]; }
+            if (n) { ar /= n; ag /= n; ab /= n; const keep = new Uint8ClampedArray(px); fill(i => keep[i + 3] < 128 ? 0 : diff(i, ar, ag, ab, 1.8)); if (cover() < 0.04) fill(i => keep[i + 3]); }
+          }
+        }
+        const cv = cover(); if (cv < 0.03 || cv > 0.93) return res(null);
+        g.putImageData(d, 0, 0); res(c.toDataURL('image/png'));
+      } catch (e) { res(null); }
+    };
+    im.onerror = () => res(null); im.src = src;
+  });
+}
+function applyLogo(av, mask) {
+  av.textContent = ''; const i = document.createElement('i'); i.style.setProperty('--m', 'url("' + mask + '")');
+  av.append(i); av.classList.add('logo');
+}
+async function getMask(url, o) {
+  let m = null;
+  try { const raw = await ipcRenderer.invoke('fav-get', url); if (raw === '') m = ''; else if (raw) m = (await toMask(raw)) || ''; } catch (e) {}
+  if (m !== null) { favMasks[o] = m; try { localStorage.favMasks = JSON.stringify(favMasks); } catch (e) {} }   // при ошибке сети не запоминаем — попробуем позже
+  delete favBusy[o]; return m;
+}
+function logoFor(av, url) {
+  const o = originOf(url); if (!o) return;
+  const c = favMasks[o];
+  if (c) return applyLogo(av, c);
+  if (c === '') return;   // у сайта нет значка — остаётся буква
+  (favBusy[o] = favBusy[o] || getMask(url, o)).then(m => { if (m && av.isConnected) applyLogo(av, m); });
+}
 
 /* ---------- настройки ---------- */
 const CATS = ['Внешний вид', 'Новая вкладка', 'Поиск', 'Запуск', 'Вкладки', 'Страницы', 'Приватность', 'Загрузки', 'История', 'Окно', 'Клавиши', 'Данные', 'О браузере', 'Расширения', 'Дата и время', 'Скорость'];
@@ -2184,7 +2242,7 @@ if (cfonts.some(f => f.n === S.font || f.n === S.ntpFont)) regFonts(); else (win
 if (!INC) ipcRenderer.send('perm-init', sitePerms);
 document.querySelectorAll('[data-i]').forEach(e => e.innerHTML = ico(e.dataset.i, +e.dataset.s || 22));
 sbAttach($('#smain'), $('#set'), 4); sbAttach($('#scats'), $('#set'), 18); sbAttach($('#hlist'), $('#hist'), 4); sbAttach($('#dllist'), $('#dlpop'));
-sbAttach($('#plist'), $('#pwp'), 4); sbAttach($('#mmsc'), $('#mmenu'), 4); sbAttach($('#cmsc'), $('#cmenu'), 4); sbAttach($('#tscroll'), $('#tabs'));
+sbAttach($('#plist'), $('#pwp'), 4); sbAttach($('#mmsc'), $('#mmenu'), 4, 14); sbAttach($('#cmsc'), $('#cmenu'), 4, 14); sbAttach($('#tscroll'), $('#tabs'));
 theme(); applyView(); drawDl(); sendCfg();
 setTimeout(() => { if (INC) return; const t = S.engine === 'custom' ? S.custom : ENG[S.engine][1]; const o = safe(() => new URL(t).origin); if (o) ipcRenderer.send('preconnect', o); }, 1200);
 (function start() {

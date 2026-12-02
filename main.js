@@ -309,23 +309,27 @@ ipcMain.handle('pw-clear', e => { if (!fromUI(e)) return false; const v = vaultL
 
 
 /* ---------- логотипы быстрых ссылок ----------
-   Значок берётся прямо с самого сайта (никаких сторонних сервисов) и кэшируется на диске. */
+   Сначала значок берётся прямо с самого сайта; если сайт его не отдаёт или недоступен (например, из другой страны) и это разрешено
+   в настройках, используется сервис значков. Всё кэшируется на диске. */
 const favDir = path.join(app.getPath('userData'), 'favicons');
 const MIME = { svg: 'image/svg+xml', ico: 'image/x-icon', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
-ipcMain.handle('fav-get', async (e, url) => {
+ipcMain.handle('fav-get', async (e, url, useService) => {
   if (!fromUI(e)) return null;
   let u; try { u = new URL(url); } catch (x) { return null; }
   if (!/^https?:$/.test(u.protocol)) return null;
   const f = path.join(favDir, crypto.createHash('sha1').update(u.origin).digest('hex'));
+  const dataUrl = (buf, mime) => 'data:' + mime + ';base64,' + buf.toString('base64');
   try {
     if (fs.existsSync(f + '.json')) {
       const meta = JSON.parse(fs.readFileSync(f + '.json', 'utf8'));
-      return meta.mime ? 'data:' + meta.mime + ';base64,' + fs.readFileSync(f + '.bin').toString('base64') : '';
+      if (meta.mime) return dataUrl(fs.readFileSync(f + '.bin'), meta.mime);
+      if (Date.now() - (meta.t || 0) < 864e5 && (meta.svc || !useService)) return '';   // «значка нет» помним сутки
     }
   } catch (x) {}
-  const get = (href) => net.fetch(href, { redirect: 'follow', signal: AbortSignal.timeout(6000) });
-  let html = '', base = u.origin + '/';
-  try { const r = await get(u.origin + '/'); html = (await r.text()).slice(0, 300000); base = r.url || base; } catch (x) { return null; }   // сеть недоступна — попробуем позже
+  const get = href => net.fetch(href, { redirect: 'follow', signal: AbortSignal.timeout(6000) });
+  const store = (buf, mime) => { fs.mkdirSync(favDir, { recursive: true }); fs.writeFileSync(f + '.bin', buf); fs.writeFileSync(f + '.json', JSON.stringify({ mime })); return dataUrl(buf, mime); };
+  let html = '', base = u.origin + '/', reached = false;
+  try { const r = await get(u.origin + '/'); html = (await r.text()).slice(0, 300000); base = r.url || base; reached = true; } catch (x) {}
   const cands = [], re = /<link\b[^>]*>/gi; let t;
   while ((t = re.exec(html))) {
     const tag = t[0], rel = ((/rel\s*=\s*["']?([^"'>]+)/i.exec(tag) || [])[1] || '').toLowerCase();
@@ -336,23 +340,25 @@ ipcMain.handle('fav-get', async (e, url) => {
     cands.push({ href, score: svg ? 100 : apple ? 10 : ico ? 30 : 60 + Math.min(size, 128) / 4 });
   }
   cands.sort((a, b) => b.score - a.score); cands.push({ href: '/favicon.ico' });
-  fs.mkdirSync(favDir, { recursive: true });
-  for (const c of cands.slice(0, 5)) {
+  const tryGet = async href => {
     try {
-      const href = new URL(c.href, base).href, r = await get(href);
-      if (!r.ok) continue;
-      const buf = Buffer.from(await r.arrayBuffer());
-      if (!buf.length || buf.length > 400000) continue;
+      const r = await get(href); reached = true; if (!r.ok) return null;
+      const buf = Buffer.from(await r.arrayBuffer()); if (!buf.length || buf.length > 400000) return null;
       const ext = (href.split('?')[0].split('.').pop() || '').toLowerCase(), ct = (r.headers.get('content-type') || '').split(';')[0].trim();
       const mime = /^image\//.test(ct) ? ct : MIME[ext];
-      if (!mime || /html|text/.test(mime)) continue;
-      fs.writeFileSync(f + '.bin', buf); fs.writeFileSync(f + '.json', JSON.stringify({ mime }));
-      return 'data:' + mime + ';base64,' + buf.toString('base64');
-    } catch (x) {}
+      return mime && !/html|text/.test(mime) ? store(buf, mime) : null;
+    } catch (x) { return null; }
+  };
+  for (const c of cands.slice(0, 5)) { let href; try { href = new URL(c.href, base).href; } catch (x) { continue; } const r = await tryGet(href); if (r) return r; }
+  if (useService) {
+    const r = await tryGet('https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&size=128&url=' + encodeURIComponent(u.origin));
+    if (r) return r;
   }
-  fs.writeFileSync(f + '.json', JSON.stringify({ mime: '' }));   // у сайта нет значка — больше не спрашиваем
+  if (!reached) return null;   // нет сети: попробуем в другой раз
+  fs.mkdirSync(favDir, { recursive: true }); fs.writeFileSync(f + '.json', JSON.stringify({ mime: '', t: Date.now(), svc: !!useService }));
   return '';
 });
+ipcMain.handle('fav-clear', e => { if (!fromUI(e)) return false; try { fs.rmSync(favDir, { recursive: true, force: true }); } catch (x) {} return true; });
 ipcMain.on('incognito', () => create(true));
 ipcMain.on('fullscreen', e => { const w = BrowserWindow.fromWebContents(e.sender); if (w) w.setFullScreen(!w.isFullScreen()); });
 ipcMain.on('relaunch', () => { app.relaunch(); app.exit(0); });

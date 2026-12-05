@@ -575,6 +575,10 @@ body.tp-left .tab.s1,body.tp-left .tab.s2,body.tp-right .tab.s1,body.tp-right .t
 #links .chip,#links .chip:nth-child(3n+2),#links .chip:nth-child(3n){background:var(--pc);color:var(--onpc);border-radius:calc(28px*var(--k))}
 #links .chip .av,#links .chip:nth-child(3n+2) .av,#links .chip:nth-child(3n) .av{border-radius:50%;background:var(--s);color:var(--p)}
 .av.logo i{display:block;width:22px;height:22px;background:var(--p);-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat}
+/* ===== v17: перетаскивание вкладок ===== */
+.tab.dragging{z-index:6;cursor:grabbing;box-shadow:0 6px 18px rgba(0,0,0,.38);background:var(--pc);transition:none}
+body.tabdrag,body.tabdrag *{cursor:grabbing!important}
+body.tabdrag .tab:not(.dragging){pointer-events:none}
 @media(prefers-reduced-motion:reduce){#ntp::before,#ntp::after{animation:none}}
 @media(prefers-reduced-motion:reduce){#load.on{animation:none;width:100%}#dl.busy{animation:none}.side{transition:none}}
 </style></head>
@@ -907,7 +911,7 @@ function mountWv(t) {
   const ph = t.wv; if (ph && ph.parentNode) ph.replaceWith(wv); else $('#views').append(wv);
   t.wv = wv; t.lazy = false; t.mounted = true; t.dom = false; t.dk = t.sk = null;
   wv.addEventListener('page-title-updated', e => { t.title = e.title; drawTabs(); });
-  wv.addEventListener('page-favicon-updated', e => { t.icon = e.favicons[0]; drawTabs(); });
+  wv.addEventListener('page-favicon-updated', e => { t.icon = e.favicons[0]; drawTabs(); const o = originOf(t.url); if (o) learnLogo(o, e.favicons[0]); });
   const nav = e => { if (e.isMainFrame === false) return; t.url = e.url; if (t.pwO !== originOf(e.url)) { t.pwO = originOf(e.url); t.pwList = []; } addHist(t, e.url); if (t === active) sync(); };
   wv.addEventListener('did-navigate', nav); wv.addEventListener('did-navigate-in-page', nav);
   wv.addEventListener('did-start-loading', () => { t.loading = true; if (t.err) { t.err = null; if (t === active) showErr(); } if (t === active) sync(); });
@@ -975,7 +979,8 @@ function tabEl(t) {
   const ic = document.createElement('span'); ic.className = 'tic'; d.append(ic);
   const sp = document.createElement('span'); sp.className = 'ttl'; d.append(sp);
   const x = document.createElement('button'); x.innerHTML = ico('close', 16); x.title = 'Закрыть (Ctrl+W)'; d.append(x);
-  d.onclick = () => select(t);
+  d.onclick = () => { if (d._noclick) return; select(t); };
+  d.addEventListener('pointerdown', e => tabDragStart(t, d, e));
   d.onauxclick = e => { if (e.button === 1 && S.midClose) closeTab(t); };
   x.onclick = e => { e.stopPropagation(); closeTab(t); };
   const cl = document.body.classList;
@@ -1090,7 +1095,7 @@ function key(c) {
     'c:t': blankTab, 'c:w': () => closeTab(active), 'c:l': () => $('#omni').focus(), 'c:r': () => $('#reload').click(), ':f5': () => $('#reload').click(),
     'c:h': () => openSide('hist'), 'c:j': () => { drawDl(); openPop('dlpop'); }, 'cs:n': () => ipcRenderer.send('incognito'), 'cs:t': reopen,
     'c:tab': () => nth(1), 'cs:tab': () => nth(-1), 'c:=': () => zoomBy(10), 'c:+': () => zoomBy(10), 'cs:+': () => zoomBy(10),
-    'c:-': () => zoomBy(-10), 'c:0': () => zoomBy(0), ':f11': () => ipcRenderer.send('fullscreen')
+    'c:-': () => zoomBy(-10), 'c:0': () => zoomBy(0), ':f11': () => ipcRenderer.send('fullscreen'), ':f12': () => ipcRenderer.send('devtools'), 'cs:i': () => ipcRenderer.send('devtools')
   };
   for (let n = 1; n <= 9; n++) m['c:' + n] = () => select(tabs[n === 9 ? tabs.length - 1 : Math.min(n - 1, tabs.length - 1)]);
   if (!m[c]) return false; m[c](); return true;
@@ -1824,7 +1829,20 @@ function toMask(src) {
             if (n) { ar /= n; ag /= n; ab /= n; const keep = new Uint8ClampedArray(px); fill(i => keep[i + 3] < 128 ? 0 : diff(i, ar, ag, ab)); if (cover() < 0.015) fill(i => keep[i + 3]); }
           }
         }
-        const cv = cover(); if (cv < 0.015 || cv > 0.93) return res(null);
+        const cv = cover();
+        if (cv < 0.015 || cv > 0.93) {   // запасной вариант: яркость значка становится маской (полярность выбираем так, чтобы рисунок был меньше фона)
+          const L = new Float32Array(N * N); let mn = 255, mx = 0;
+          for (let k = 0; k < N * N; k++) { const i = k * 4, a = s0[i + 3] / 255, l = (0.299 * s0[i] + 0.587 * s0[i + 1] + 0.114 * s0[i + 2]) * a + 255 * (1 - a); L[k] = l; if (l < mn) mn = l; if (l > mx) mx = l; }
+          if (mx - mn < 40) return res(null);
+          let best = null;
+          for (const inv of [false, true]) {
+            const A = new Float32Array(N * N); let t2 = 0;
+            for (let k = 0; k < N * N; k++) { let v = (L[k] - mn) / (mx - mn); if (inv) v = 1 - v; v = Math.max(0, Math.min(1, (v - 0.35) / 0.4)); A[k] = v; t2 += v; }
+            const c2 = t2 / (N * N); if (c2 > 0.04 && c2 < 0.6 && (!best || Math.abs(c2 - 0.25) < Math.abs(best.c - 0.25))) best = { A, c: c2 };
+          }
+          if (!best) return res(null);
+          for (let k = 0; k < N * N; k++) { const i = k * 4; px[i] = px[i + 1] = px[i + 2] = 255; px[i + 3] = Math.round(best.A[k] * 255); }
+        }
         g.putImageData(d, 0, 0); res(c.toDataURL('image/png'));
       } catch (e) { res(null); }
     };
@@ -1835,27 +1853,94 @@ function applyLogo(av, mask) {
   av.textContent = ''; const i = document.createElement('i'); i.style.setProperty('--m', 'url("' + mask + '")');
   av.append(i); av.classList.add('logo');
 }
+const favInfo = {};
 async function getMask(url, o) {
   let m = null;
   try {
     const raw = await ipcRenderer.invoke('fav-get', url, S.favService !== false);
-    if (raw === '') m = ''; else if (raw) m = (await toMask(raw)) || null;
-  } catch (e) {}
-  if (m === null) favFail[o] = Date.now();   // сеть недоступна или значок не удалось обработать: не повторяем сразу
+    if (raw === '') { m = ''; favInfo[o] = 'У сайта не найден значок'; }
+    else if (raw) { m = (await toMask(raw)) || null; if (m === null) favInfo[o] = 'Значок найден, но его не удалось перекрасить'; }
+    else favInfo[o] = 'Нет доступа к сайту, поэтому логотип не загружен. Откройте сайт во вкладке или включите «Логотипы через сервис значков»';
+  } catch (e) { favInfo[o] = 'Ошибка загрузки логотипа: ' + (e && e.message || e); }
+  if (m === null) favFail[o] = Date.now();   // повторим позже, но не на каждой перерисовке
   else { favMasks[o] = m; try { localStorage[FAVKEY] = JSON.stringify(favMasks); } catch (e) {} }
   delete favBusy[o]; return m;
 }
 function logoFor(av, url) {
   const o = originOf(url); if (!o) return;
-  const c = favMasks[o];
+  const c = favMasks[o], chip = av.parentNode;
   if (c) return applyLogo(av, c);
-  if (c === '') return;   // у сайта нет значка — остаётся буква
-  if (favFail[o] && Date.now() - favFail[o] < 300000) return;
-  (favBusy[o] = favBusy[o] || getMask(url, o)).then(m => { if (m && av.isConnected) applyLogo(av, m); });
+  if (c === '') { if (chip) chip.title = 'У сайта не найден значок'; return; }
+  if (favFail[o] && Date.now() - favFail[o] < 300000) { if (chip && favInfo[o]) chip.title = favInfo[o]; return; }
+  (favBusy[o] = favBusy[o] || getMask(url, o)).then(m => {
+    if (m && av.isConnected) applyLogo(av, m);
+    else if (!m && av.isConnected && av.parentNode && favInfo[o]) av.parentNode.title = favInfo[o];
+  });
+}
+// значок открытой вкладки: если это один из сайтов в быстрых ссылках — запоминаем его как логотип
+async function learnLogo(o, iconUrl) {
+  if (!iconUrl || favMasks[o] || !marks.some(m => originOf(m[1]) === o)) return;
+  try {
+    const raw = iconUrl.startsWith('data:') ? iconUrl : await ipcRenderer.invoke('fav-from', iconUrl, o);
+    const m = raw ? await toMask(raw) : null;
+    if (m) { favMasks[o] = m; delete favFail[o]; try { localStorage[FAVKEY] = JSON.stringify(favMasks); } catch (e) {} drawLinks(); }
+  } catch (e) {}
 }
 function resetLogos() {
   Object.keys(favMasks).forEach(k => delete favMasks[k]); Object.keys(favFail).forEach(k => delete favFail[k]); localStorage[FAVKEY] = '{}';
   return ipcRenderer.invoke('fav-clear').then(() => drawLinks());
+}
+
+/* ---------- перетаскивание вкладок ---------- */
+let tdrag = null;
+const axPos = (r, h) => h ? r.left : r.top, axSize = (r, h) => h ? r.width : r.height;
+const shiftEl = (el, h, v) => { el.style.transform = v ? (h ? 'translateX(' + v + 'px)' : 'translateY(' + v + 'px)') : ''; };
+function tabDragStart(t, el, e) {
+  if (e.button !== 0 || e.target.closest('button') || tabs.length < 2) return;
+  const h = horizTabs(), r = el.getBoundingClientRect(), p = h ? e.clientX : e.clientY;
+  tdrag = { t, el, h, z: (S.ui || 100) / 100, p0: p, grab: p - axPos(r, h), size: axSize(r, h), tx: 0, on: false, id: e.pointerId };
+  el.addEventListener('pointermove', tabDragMove); el.addEventListener('pointerup', tabDragEnd); el.addEventListener('pointercancel', tabDragEnd);
+}
+function placeDragged(D, want) {   // держим вкладку под курсором, что бы ни происходило со списком
+  const r = D.el.getBoundingClientRect(), layout = axPos(r, D.h) - D.tx * D.z;
+  D.tx = (want - layout) / D.z; shiftEl(D.el, D.h, D.tx);
+}
+function flipEl(el, h, d) {   // плавный сдвиг соседней вкладки на освободившееся место
+  el.style.transition = 'none'; shiftEl(el, h, d); void el.offsetWidth;
+  el.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1)'; shiftEl(el, h, 0);
+  setTimeout(() => { el.style.transition = ''; }, 260);
+}
+function tabDragMove(e) {
+  const D = tdrag; if (!D) return;
+  const pos = D.h ? e.clientX : e.clientY;
+  if (!D.on) {
+    if (Math.abs(pos - D.p0) < 6) return;
+    D.on = true; D.el.setPointerCapture(D.id); D.el.classList.add('dragging'); document.body.classList.add('tabdrag');
+    if (D.t !== active) { select(D.t); needShow = false; }
+  }
+  const sc = $('#tscroll'), sr = sc.getBoundingClientRect(), lo = D.h ? sr.left : sr.top, hi = (D.h ? sr.right : sr.bottom) - D.size;
+  if (pos < lo + 36) { if (D.h) sc.scrollLeft -= 12; else sc.scrollTop -= 12; } else if (pos > hi + D.size - 36) { if (D.h) sc.scrollLeft += 12; else sc.scrollTop += 12; }   // автопрокрутка у краёв
+  const want = Math.max(lo, Math.min(hi, pos - D.grab));
+  placeDragged(D, want);
+  const others = tabs.filter(x => x !== D.t && x.el), centre = want + D.size / 2;
+  let ni = 0; others.forEach(x => { const r = x.el.getBoundingClientRect(); if (axPos(r, D.h) + axSize(r, D.h) / 2 < centre) ni++; });
+  const ci = tabs.indexOf(D.t);
+  if (ni !== ci) {   // вкладка пересекла центр соседней — меняем порядок
+    const before = new Map(others.map(x => [x, axPos(x.el.getBoundingClientRect(), D.h)]));
+    tabs.splice(ci, 1); tabs.splice(ni, 0, D.t);
+    drawTabsNow(); placeDragged(D, want);
+    others.forEach(x => { const d = (before.get(x) - axPos(x.el.getBoundingClientRect(), D.h)) / D.z; if (Math.abs(d) > 0.5) flipEl(x.el, D.h, d); });
+  }
+}
+function tabDragEnd() {
+  const D = tdrag; if (!D) return; tdrag = null;
+  D.el.removeEventListener('pointermove', tabDragMove); D.el.removeEventListener('pointerup', tabDragEnd); D.el.removeEventListener('pointercancel', tabDragEnd);
+  try { D.el.releasePointerCapture(D.id); } catch (x) {}
+  if (!D.on) return;
+  D.el._noclick = true; setTimeout(() => { D.el._noclick = false; }, 0);   // после перетаскивания не считаем это щелчком
+  D.el.style.transition = 'transform .2s cubic-bezier(.2,.8,.2,1)'; shiftEl(D.el, D.h, 0);
+  setTimeout(() => { D.el.style.transition = ''; D.el.classList.remove('dragging'); document.body.classList.remove('tabdrag'); updNav(); }, 220);
+  saveSession(); ensureVisible(D.t);
 }
 
 /* ---------- настройки ---------- */

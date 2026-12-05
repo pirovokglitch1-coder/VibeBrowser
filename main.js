@@ -132,6 +132,7 @@ function hook(ses) {
 // Горячие клавиши, которые перехватываются даже когда фокус внутри страницы
 const KEYS = new Set(['c:t', 'c:w', 'c:l', 'c:r', 'c:h', 'c:j', 'cs:n', 'cs:t', 'c:tab', 'cs:tab', 'c:=', 'c:+', 'cs:+', 'c:-', 'c:0', ':f5', ':f11']);
 for (let n = 1; n <= 9; n++) KEYS.add('c:' + n);
+KEYS.add(':f12'); KEYS.add('cs:i');
 
 app.on('web-contents-created', (_, c) => {
   if (c.getType() !== 'webview') return;
@@ -309,27 +310,39 @@ ipcMain.handle('pw-clear', e => { if (!fromUI(e)) return false; const v = vaultL
 
 
 /* ---------- логотипы быстрых ссылок ----------
-   Сначала значок берётся прямо с самого сайта; если сайт его не отдаёт или недоступен (например, из другой страны) и это разрешено
-   в настройках, используется сервис значков. Всё кэшируется на диске. */
+   1) значок берётся прямо с самого сайта (или со вкладки, которую вы открыли), 2) если не вышло и это разрешено в настройках — сервис значков.
+   Всё кэшируется на диске. */
 const favDir = path.join(app.getPath('userData'), 'favicons');
 const MIME = { svg: 'image/svg+xml', ico: 'image/x-icon', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
+const favKey = o => path.join(favDir, crypto.createHash('sha1').update(o).digest('hex'));
+const favData = (buf, mime) => 'data:' + mime + ';base64,' + buf.toString('base64');
+function favStore(o, buf, mime) { fs.mkdirSync(favDir, { recursive: true }); const f = favKey(o); fs.writeFileSync(f + '.bin', buf); fs.writeFileSync(f + '.json', JSON.stringify({ mime })); return favData(buf, mime); }
+const favGet = href => net.fetch(href, { redirect: 'follow', signal: AbortSignal.timeout(6000) });
+// скачать одну картинку-значок; reached — удалось ли вообще достучаться до сети
+async function favTry(o, href) {
+  try {
+    const r = await favGet(href);
+    if (!r.ok) return { data: null, reached: true };
+    const buf = Buffer.from(await r.arrayBuffer()); if (!buf.length || buf.length > 400000) return { data: null, reached: true };
+    const ext = (href.split('?')[0].split('.').pop() || '').toLowerCase(), ct = (r.headers.get('content-type') || '').split(';')[0].trim();
+    const mime = /^image\//.test(ct) ? ct : MIME[ext];
+    return { data: mime && !/html|text/.test(mime) ? favStore(o, buf, mime) : null, reached: true };
+  } catch (x) { return { data: null, reached: false }; }
+}
 ipcMain.handle('fav-get', async (e, url, useService) => {
   if (!fromUI(e)) return null;
   let u; try { u = new URL(url); } catch (x) { return null; }
   if (!/^https?:$/.test(u.protocol)) return null;
-  const f = path.join(favDir, crypto.createHash('sha1').update(u.origin).digest('hex'));
-  const dataUrl = (buf, mime) => 'data:' + mime + ';base64,' + buf.toString('base64');
+  const f = favKey(u.origin);
   try {
     if (fs.existsSync(f + '.json')) {
       const meta = JSON.parse(fs.readFileSync(f + '.json', 'utf8'));
-      if (meta.mime) return dataUrl(fs.readFileSync(f + '.bin'), meta.mime);
+      if (meta.mime) return favData(fs.readFileSync(f + '.bin'), meta.mime);
       if (Date.now() - (meta.t || 0) < 864e5 && (meta.svc || !useService)) return '';   // «значка нет» помним сутки
     }
   } catch (x) {}
-  const get = href => net.fetch(href, { redirect: 'follow', signal: AbortSignal.timeout(6000) });
-  const store = (buf, mime) => { fs.mkdirSync(favDir, { recursive: true }); fs.writeFileSync(f + '.bin', buf); fs.writeFileSync(f + '.json', JSON.stringify({ mime })); return dataUrl(buf, mime); };
   let html = '', base = u.origin + '/', reached = false;
-  try { const r = await get(u.origin + '/'); html = (await r.text()).slice(0, 300000); base = r.url || base; reached = true; } catch (x) {}
+  try { const r = await favGet(u.origin + '/'); html = (await r.text()).slice(0, 300000); base = r.url || base; reached = true; } catch (x) {}
   const cands = [], re = /<link\b[^>]*>/gi; let t;
   while ((t = re.exec(html))) {
     const tag = t[0], rel = ((/rel\s*=\s*["']?([^"'>]+)/i.exec(tag) || [])[1] || '').toLowerCase();
@@ -340,25 +353,25 @@ ipcMain.handle('fav-get', async (e, url, useService) => {
     cands.push({ href, score: svg ? 100 : apple ? 10 : ico ? 30 : 60 + Math.min(size, 128) / 4 });
   }
   cands.sort((a, b) => b.score - a.score); cands.push({ href: '/favicon.ico' });
-  const tryGet = async href => {
-    try {
-      const r = await get(href); reached = true; if (!r.ok) return null;
-      const buf = Buffer.from(await r.arrayBuffer()); if (!buf.length || buf.length > 400000) return null;
-      const ext = (href.split('?')[0].split('.').pop() || '').toLowerCase(), ct = (r.headers.get('content-type') || '').split(';')[0].trim();
-      const mime = /^image\//.test(ct) ? ct : MIME[ext];
-      return mime && !/html|text/.test(mime) ? store(buf, mime) : null;
-    } catch (x) { return null; }
-  };
-  for (const c of cands.slice(0, 5)) { let href; try { href = new URL(c.href, base).href; } catch (x) { continue; } const r = await tryGet(href); if (r) return r; }
+  for (const c of cands.slice(0, 5)) {
+    let href; try { href = new URL(c.href, base).href; } catch (x) { continue; }
+    const r = await favTry(u.origin, href); reached = reached || r.reached; if (r.data) return r.data;
+  }
   if (useService) {
-    const r = await tryGet('https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&size=128&url=' + encodeURIComponent(u.origin));
-    if (r) return r;
+    const r = await favTry(u.origin, 'https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&size=128&url=' + encodeURIComponent(u.origin));
+    reached = reached || r.reached; if (r.data) return r.data;
   }
   if (!reached) return null;   // нет сети: попробуем в другой раз
   fs.mkdirSync(favDir, { recursive: true }); fs.writeFileSync(f + '.json', JSON.stringify({ mime: '', t: Date.now(), svc: !!useService }));
   return '';
 });
+// значок, который сам сайт отдал вкладке (работает, даже если главная страница недоступна для фоновой загрузки)
+ipcMain.handle('fav-from', async (e, iconUrl, origin) => {
+  if (!fromUI(e) || !/^https?:\/\//i.test(iconUrl || '') || !/^https?:\/\/[^\/\s]+$/.test(origin || '')) return null;
+  return (await favTry(origin, iconUrl)).data;
+});
 ipcMain.handle('fav-clear', e => { if (!fromUI(e)) return false; try { fs.rmSync(favDir, { recursive: true, force: true }); } catch (x) {} return true; });
+ipcMain.on('devtools', e => { const w = BrowserWindow.fromWebContents(e.sender); if (w) w.webContents.openDevTools({ mode: 'detach' }); });
 ipcMain.on('incognito', () => create(true));
 ipcMain.on('fullscreen', e => { const w = BrowserWindow.fromWebContents(e.sender); if (w) w.setFullScreen(!w.isFullScreen()); });
 ipcMain.on('relaunch', () => { app.relaunch(); app.exit(0); });

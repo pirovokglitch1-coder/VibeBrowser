@@ -579,6 +579,9 @@ body.tp-left .tab.s1,body.tp-left .tab.s2,body.tp-right .tab.s1,body.tp-right .t
 .tab.dragging{z-index:6;cursor:grabbing;box-shadow:0 6px 18px rgba(0,0,0,.38);background:var(--pc);transition:none}
 body.tabdrag,body.tabdrag *{cursor:grabbing!important}
 body.tabdrag .tab:not(.dragging){pointer-events:none}
+/* ===== v18: аккуратные логотипы ===== */
+#links .chip .av.orig{background:#f2f2f5}
+.av.orig img{display:block;width:26px;height:26px;object-fit:contain;border-radius:6px}
 @media(prefers-reduced-motion:reduce){#ntp::before,#ntp::after{animation:none}}
 @media(prefers-reduced-motion:reduce){#load.on{animation:none;width:100%}#dl.busy{animation:none}.side{transition:none}}
 </style></head>
@@ -731,7 +734,7 @@ const DEF = {
   blockAds: true, dnt: false, thirdCookies: false, httpsOnly: false, blockPopups: true, pMedia: 'ask', pGeo: 'ask', pNotif: 'ask', clearOnExit: false,
   askDl: false, dlDir: '', dlPopup: true, dlNotify: true, dlOpen: false,
   histOn: true, histDays: '0', clearHistExit: false,
-  onTop: false, startMax: false, noHw: false, card: true, customColors: [], lowEnd: false, sleepMin: 10, pageScroll: true, wheelZoom: true, zoomStep: 5, pwSave: true, pwFill: true, favService: true,
+  onTop: false, startMax: false, noHw: false, card: true, customColors: [], lowEnd: false, sleepMin: 10, pageScroll: true, wheelZoom: true, zoomStep: 5, pwSave: true, pwFill: true, favService: true, favTint: true,
   tabPos: 'top', ntpFont: 'inherit', bgBlur: 0, bgDim: 25, tFmt: '24', tSec: false, dFmt: 'long', tzone: 'system', dLoc: 'ru', tChip: false, clockSize: 'l'
 };
 let S = Object.assign({}, DEF, JSON.parse(localStorage.settings || '{}'));
@@ -1801,70 +1804,72 @@ function showErr() {
 $('#errretry').onclick = () => { const t = active; if (!t) return; t.err = null; showErr(); safe(() => t.wv.reload()); };
 
 /* ---------- логотипы быстрых ссылок: настоящий значок сайта, перекрашенный в цвет акцента ---------- */
-const FAVKEY = 'favMasks2'; delete localStorage.favMasks;   // прежний кэш мог содержать ошибочное «логотипа нет»
-const favMasks = JSON.parse(localStorage[FAVKEY] || '{}'), favBusy = {}, favFail = {};
-// значок превращается в «силуэт»: форма (прозрачность) или рисунок, отличающийся от основного цвета, а цвет задаёт тема
+const FAVKEY = 'favMasks3'; delete localStorage.favMasks; delete localStorage.favMasks2;   // прежние кэши содержали некачественные маски
+const favMasks = JSON.parse(localStorage[FAVKEY] || '{}'), favBusy = {}, favFail = {}, favInfo = {};
+// Значок -> { m: чёткий силуэт (цвет задаёт тема) или null, c: уменьшенный оригинал }.
+// Силуэт: либо форма значка (если фон прозрачный), либо «рисунок» — область одного из двух тонов (по порогу Оцу), занимающая меньше места.
 function toMask(src) {
   return new Promise(res => {
     const im = new Image();
     im.onload = () => {
       try {
-        const N = 64, c = document.createElement('canvas'); c.width = c.height = N;
+        const N = 64, n = N * N, c = document.createElement('canvas'); c.width = c.height = N;
         const g = c.getContext('2d', { willReadFrequently: true }), iw = im.naturalWidth || N, ih = im.naturalHeight || N, r = Math.min(N / iw, N / ih);
         g.drawImage(im, (N - iw * r) / 2, (N - ih * r) / 2, iw * r, ih * r);
-        const d = g.getImageData(0, 0, N, N), px = d.data, s0 = new Uint8ClampedArray(px), tot = N * N * 255;
-        const cover = () => { let v = 0; for (let i = 3; i < px.length; i += 4) v += px[i]; return v / tot; };
-        const fill = f => { for (let i = 0; i < px.length; i += 4) { px[i + 3] = f(i); px[i] = px[i + 1] = px[i + 2] = 255; } };
-        const diff = (i, br, bg, bb) => { const v = Math.max(Math.abs(s0[i] - br), Math.abs(s0[i + 1] - bg), Math.abs(s0[i + 2] - bb)) * 1.8; return Math.max(0, Math.min(255, Math.round((v - 50) * 255 / 205))); };
-        let tr = 0; for (let i = 3; i < s0.length; i += 4) if (s0[i] < 200) tr++;
-        if (tr / (N * N) < 0.005) {   // значок без прозрачности: рисунок — всё, что отличается от цвета фона по углам
-          const q = [0, N - 1, N * (N - 1), N * N - 1].map(k => k * 4);
-          const br = q.reduce((a, k) => a + s0[k], 0) / 4, bg = q.reduce((a, k) => a + s0[k + 1], 0) / 4, bb = q.reduce((a, k) => a + s0[k + 2], 0) / 4;
-          fill(i => diff(i, br, bg, bb));
-        } else {
-          fill(i => s0[i + 3]);   // значок с прозрачностью: берём его форму
-          if (cover() > 0.55) {   // сплошная фигура с рисунком внутри (скруглённый квадрат, круг): оставляем сам рисунок
-            let n = 0, ar = 0, ag = 0, ab = 0;
-            for (let i = 0; i < s0.length; i += 4) if (s0[i + 3] > 200) { n++; ar += s0[i]; ag += s0[i + 1]; ab += s0[i + 2]; }
-            if (n) { ar /= n; ag /= n; ab /= n; const keep = new Uint8ClampedArray(px); fill(i => keep[i + 3] < 128 ? 0 : diff(i, ar, ag, ab)); if (cover() < 0.015) fill(i => keep[i + 3]); }
+        const color = c.toDataURL('image/png');
+        const d = g.getImageData(0, 0, N, N), px = d.data, A = new Float32Array(n), L = new Float32Array(n);
+        let tr = 0, cov = 0, semi = 0;
+        for (let k = 0; k < n; k++) { const i = k * 4; A[k] = px[i + 3] / 255; L[k] = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; if (A[k] < 0.8) tr++; if (A[k] > 0.1 && A[k] < 0.9) semi++; cov += A[k]; }
+        cov /= n;
+        const none = { m: null, c: color };
+        let G;
+        if (tr / n >= 0.005 && cov <= 0.55 && semi / n < 0.3) G = A;   // прозрачный фон: сама форма значка
+        else {
+          const h = new Float64Array(256); let tot = 0, sum = 0;
+          for (let k = 0; k < n; k++) if (A[k] > 0.8) { h[Math.round(L[k])]++; tot++; sum += L[k]; }
+          if (tot < n * 0.2) return res(none);
+          let wB = 0, sB = 0, best = -1, thr = 128;
+          for (let t = 0; t < 256; t++) {
+            wB += h[t]; if (!wB) continue; const wF = tot - wB; if (!wF) break;
+            sB += t * h[t]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF);
+            if (v > best) { best = v; thr = (mB + mF) / 2; }
           }
+          const mean = sum / tot; let vt = 0; for (let t = 0; t < 256; t++) vt += h[t] * (t - mean) * (t - mean);
+          if (!vt || best / (tot * vt) < 0.55) return res(none);   // нет чёткого деления на фон и рисунок — силуэт получился бы грязным
+          let low = 0; for (let k = 0; k < n; k++) if (A[k] > 0.8 && L[k] <= thr) low++;
+          const darkGlyph = low < tot - low, W = 18;
+          G = new Float32Array(n);
+          for (let k = 0; k < n; k++) { if (A[k] <= 0.8) continue; const v = (darkGlyph ? thr - L[k] : L[k] - thr) / W + 0.5; G[k] = v < 0 ? 0 : v > 1 ? 1 : v; }
         }
-        const cv = cover();
-        if (cv < 0.015 || cv > 0.93) {   // запасной вариант: яркость значка становится маской (полярность выбираем так, чтобы рисунок был меньше фона)
-          const L = new Float32Array(N * N); let mn = 255, mx = 0;
-          for (let k = 0; k < N * N; k++) { const i = k * 4, a = s0[i + 3] / 255, l = (0.299 * s0[i] + 0.587 * s0[i + 1] + 0.114 * s0[i + 2]) * a + 255 * (1 - a); L[k] = l; if (l < mn) mn = l; if (l > mx) mx = l; }
-          if (mx - mn < 40) return res(null);
-          let best = null;
-          for (const inv of [false, true]) {
-            const A = new Float32Array(N * N); let t2 = 0;
-            for (let k = 0; k < N * N; k++) { let v = (L[k] - mn) / (mx - mn); if (inv) v = 1 - v; v = Math.max(0, Math.min(1, (v - 0.35) / 0.4)); A[k] = v; t2 += v; }
-            const c2 = t2 / (N * N); if (c2 > 0.04 && c2 < 0.6 && (!best || Math.abs(c2 - 0.25) < Math.abs(best.c - 0.25))) best = { A, c: c2 };
-          }
-          if (!best) return res(null);
-          for (let k = 0; k < N * N; k++) { const i = k * 4; px[i] = px[i + 1] = px[i + 2] = 255; px[i + 3] = Math.round(best.A[k] * 255); }
-        }
-        g.putImageData(d, 0, 0); res(c.toDataURL('image/png'));
+        let t2 = 0; for (let k = 0; k < n; k++) t2 += G[k];
+        if (t2 / n < 0.03 || t2 / n > 0.6) return res(none);
+        for (let k = 0; k < n; k++) { const i = k * 4; px[i] = px[i + 1] = px[i + 2] = 255; px[i + 3] = Math.round(G[k] * 255); }
+        g.putImageData(d, 0, 0); res({ m: c.toDataURL('image/png'), c: color });
       } catch (e) { res(null); }
     };
     im.onerror = () => res(null); im.src = src;
   });
 }
-function applyLogo(av, mask) {
-  av.textContent = ''; const i = document.createElement('i'); i.style.setProperty('--m', 'url("' + mask + '")');
-  av.append(i); av.classList.add('logo');
+function applyLogo(av, e) {
+  av.textContent = '';
+  if (S.favTint !== false && e.m) {   // силуэт в цвете акцента
+    const i = document.createElement('i'); i.style.setProperty('--m', 'url("' + e.m + '")'); av.append(i); av.classList.remove('orig');
+  } else if (e.c) {                   // оригинальные цвета (если так выбрано или силуэт не получился)
+    const im = document.createElement('img'); im.src = e.c; im.alt = ''; av.append(im); av.classList.add('orig');
+  } else return;
+  av.classList.add('logo');
 }
-const favInfo = {};
 async function getMask(url, o) {
-  let m = null;
+  let e = null;
   try {
     const raw = await ipcRenderer.invoke('fav-get', url, S.favService !== false);
-    if (raw === '') { m = ''; favInfo[o] = 'У сайта не найден значок'; }
-    else if (raw) { m = (await toMask(raw)) || null; if (m === null) favInfo[o] = 'Значок найден, но его не удалось перекрасить'; }
+    if (raw === '') { e = ''; favInfo[o] = 'У сайта не найден значок'; }
+    else if (raw) { e = await toMask(raw); if (!e) favInfo[o] = 'Значок найден, но его не удалось обработать'; }
     else favInfo[o] = 'Нет доступа к сайту, поэтому логотип не загружен. Откройте сайт во вкладке или включите «Логотипы через сервис значков»';
-  } catch (e) { favInfo[o] = 'Ошибка загрузки логотипа: ' + (e && e.message || e); }
-  if (m === null) favFail[o] = Date.now();   // повторим позже, но не на каждой перерисовке
-  else { favMasks[o] = m; try { localStorage[FAVKEY] = JSON.stringify(favMasks); } catch (e) {} }
-  delete favBusy[o]; return m;
+  } catch (x) { favInfo[o] = 'Ошибка загрузки логотипа: ' + (x && x.message || x); }
+  if (e === null) favFail[o] = Date.now();   // повторим позже, но не на каждой перерисовке
+  else { favMasks[o] = e; try { localStorage[FAVKEY] = JSON.stringify(favMasks); } catch (x) {} }
+  delete favBusy[o]; return e;
 }
 function logoFor(av, url) {
   const o = originOf(url); if (!o) return;
@@ -1872,9 +1877,9 @@ function logoFor(av, url) {
   if (c) return applyLogo(av, c);
   if (c === '') { if (chip) chip.title = 'У сайта не найден значок'; return; }
   if (favFail[o] && Date.now() - favFail[o] < 300000) { if (chip && favInfo[o]) chip.title = favInfo[o]; return; }
-  (favBusy[o] = favBusy[o] || getMask(url, o)).then(m => {
-    if (m && av.isConnected) applyLogo(av, m);
-    else if (!m && av.isConnected && av.parentNode && favInfo[o]) av.parentNode.title = favInfo[o];
+  (favBusy[o] = favBusy[o] || getMask(url, o)).then(e => {
+    if (e && av.isConnected) applyLogo(av, e);
+    else if (!e && av.isConnected && av.parentNode && favInfo[o]) av.parentNode.title = favInfo[o];
   });
 }
 // значок открытой вкладки: если это один из сайтов в быстрых ссылках — запоминаем его как логотип
@@ -1882,9 +1887,9 @@ async function learnLogo(o, iconUrl) {
   if (!iconUrl || favMasks[o] || !marks.some(m => originOf(m[1]) === o)) return;
   try {
     const raw = iconUrl.startsWith('data:') ? iconUrl : await ipcRenderer.invoke('fav-from', iconUrl, o);
-    const m = raw ? await toMask(raw) : null;
-    if (m) { favMasks[o] = m; delete favFail[o]; try { localStorage[FAVKEY] = JSON.stringify(favMasks); } catch (e) {} drawLinks(); }
-  } catch (e) {}
+    const e = raw ? await toMask(raw) : null;
+    if (e) { favMasks[o] = e; delete favFail[o]; try { localStorage[FAVKEY] = JSON.stringify(favMasks); } catch (x) {} drawLinks(); }
+  } catch (x) {}
 }
 function resetLogos() {
   Object.keys(favMasks).forEach(k => delete favMasks[k]); Object.keys(favFail).forEach(k => delete favFail[k]); localStorage[FAVKEY] = '{}';
@@ -2003,6 +2008,7 @@ const R = [
   { c: 1, t: 'rng', k: 'bgBlur', l: 'Размытие фона', min: 0, max: 30, u: ' px', show: s => s.ntpBg === 'image' },
   { c: 1, t: 'rng', k: 'bgDim', l: 'Затемнение фона', min: 0, max: 80, u: '%', show: s => s.ntpBg === 'image' },
   { c: 1, t: 'tgl', k: 'showMarks', l: 'Быстрые ссылки' },
+  { c: 1, t: 'tgl', k: 'favTint', l: 'Логотипы в цвете акцента', d: 'Выключите, чтобы показывать значки сайтов в их собственных цветах' },
   { c: 1, t: 'tgl', k: 'favService', l: 'Логотипы через сервис значков', d: 'Если сайт сам не отдаёт значок или недоступен из вашей страны. Сервис увидит адрес сайта' },
   { c: 1, t: 'btn', l: 'Обновить логотипы', d: 'Загрузить значки быстрых ссылок заново', b: 'Обновить', fn: () => resetLogos().then(() => toast('Логотипы обновляются')) },
   { c: 1, t: 'marks', l: 'Список быстрых ссылок', d: 'Нажмите на ссылку, чтобы удалить её' },
